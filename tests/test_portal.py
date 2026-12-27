@@ -1,6 +1,7 @@
 import unittest
 from datetime import date
-from portal import public_catalog, filter_jobs, visible, https_url
+from portal import public_catalog, filter_jobs, visible, https_url, FOCO_NIVEIS, job_levels, linkedin_search_url
+from urllib.parse import urlparse, parse_qs
 from scripts.sync_jobs import parse_jobs
 
 class PortalTest(unittest.TestCase):
@@ -23,6 +24,23 @@ class PortalTest(unittest.TestCase):
     def test_freshness_and_deadline(self):
         self.assertEqual(public_catalog(date(2027,1,4)),[])
         self.assertFalse(visible(dict(verificada_em="2026-12-27",prazo="2026-12-26"),date(2026,12,27)))
+    def test_seniority(self):
+        self.assertEqual(job_levels("Analista Jr."), ["Júnior"])
+        self.assertEqual(job_levels("Analista PL"), ["Pleno"])
+        self.assertEqual(job_levels("Analista Sr"), ["Sênior"])
+        self.assertEqual(job_levels("Engineer", source_levels=["Mid-level", "Senior"]), ["Pleno","Sênior"])
+        self.assertEqual(job_levels("Intern", source_levels=["Entry-level"]), ["Outros níveis"])
+        self.assertEqual(job_levels("Analista", source_levels=["Manager"]), ["Outros níveis"])
+        self.assertEqual(job_levels("Analista"), ["Não informado"])
+        self.assertEqual(len(filter_jobs(self.rows, nivel=FOCO_NIVEIS)), 4)
+        self.assertEqual(len(filter_jobs(self.rows, nivel="Júnior")), 2)
+        self.assertEqual(len(filter_jobs(self.rows, nivel="Pleno")), 1)
+        self.assertEqual(len(filter_jobs(self.rows, nivel="Sênior", setor="Terceiro setor")), 1)
+    def test_linkedin_link(self):
+        p = urlparse(linkedin_search_url("Pleno", "Analista", "Financeiro", "São Paulo"))
+        self.assertEqual(p.hostname, "www.linkedin.com")
+        self.assertEqual(p.path, "/jobs/search/")
+        self.assertEqual(parse_qs(p.query), {"keywords":["Analista Financeiro Pleno"],"location":["São Paulo"]})
     def test_urls(self):
         self.assertFalse(https_url("javascript:alert(1)"))
         self.assertFalse(https_url("https://a:b@somewhere.com"))

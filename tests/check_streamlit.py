@@ -11,13 +11,20 @@ def run():
         at.secrets["HIMALAYAS_ENABLED"] = False
         at.run()
         assert not at.exception
-        assert len(at.get("link_button")) == 12
+        # Três atalhos externos e as quatro vagas prioritárias.
+        assert len(at.get("link_button")) == 7
+        assert at.selectbox[2].label == "Nível da vaga"
+        at.selectbox[2].set_value("Júnior").run()
+        assert not at.exception
+        assert any("2 oportunidades encontradas" in x.value for x in at.markdown)
+        at.selectbox[2].set_value("Todos").run()
+        assert len(at.get("link_button")) == 15
         at.text_input[0].set_value("dados").run()
         assert not at.exception
-        assert len(at.get("link_button")) == 3
+        assert len(at.get("link_button")) == 6
         at.selectbox[0].set_value("Terceiro setor").run()
         assert not at.exception
-        assert len(at.get("link_button")) == 1
+        assert len(at.get("link_button")) == 4
         assert all("premium" not in b.label.lower() for b in at.button)
         assert all("Acesso livre" in c.value for c in at.caption if "Terceiro setor •" in c.value)
         assert not any("R$ 5,00" in x.value for x in at.markdown)

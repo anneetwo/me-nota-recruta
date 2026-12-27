@@ -5,7 +5,8 @@ from hero import render_hero
 from jooble import fetch_catalog, TARGET
 from himalayas import CatalogLoader, merge_catalog
 from portal import (Supabase, ServiceError, public_catalog, filter_jobs, https_url,
-                    SETORES, MODALIDADES, CONTRATOS, visible)
+                    SETORES, MODALIDADES, CONTRATOS, visible, NIVEIS, FOCO_NIVEIS,
+                    row_levels, linkedin_search_url)
 
 st.set_page_config(page_title="Me Nota, Recruta!", page_icon="💗", layout="wide")
 
@@ -144,6 +145,7 @@ def render_catalog():
     remote, state = himalayas.snapshot() if himalayas else ([], "desativado")
     rows = merge_catalog(base_rows, remote)
     st.subheader("Encontre sua próxima vaga")
+    st.caption(f"{len(rows)} vagas no catálogo • Foco em Júnior, Pleno e Sênior")
     if state == "atualizando":
         st.caption(f"Atualizando vagas remotas • {len(rows)} de 1.000 oportunidades na meta.")
     elif state in {"parcial", "indisponível"}:
@@ -158,12 +160,19 @@ def render_catalog():
     with a:
         setor = st.selectbox("Setor", ["Todos"] + SETORES)
         contrato = st.selectbox("Tipo de vaga", ["Todos"] + CONTRATOS)
+        nivel = st.selectbox("Nível da vaga", [FOCO_NIVEIS, *NIVEIS, "Todos", "Não informado", "Outros níveis"])
     with b:
         modalidade = st.selectbox("Modalidade", ["Todos"] + MODALIDADES)
         cidade = st.text_input("Cidade / UF", placeholder="Ex.: São Paulo")
     pcd = st.radio("Oportunidades para PcD", ["Todas", "Inclusivas e exclusivas", "Exclusivas"], horizontal=True)
-    filtered = filter_jobs(rows, search, setor, modalidade, contrato, cidade, pcd)
-    filtered.sort(key=lambda r: (r.get("verificada_em") or "", r["cargo"]), reverse=True)
+    # O LinkedIn abre sua própria busca; não copia anúncios nem entra na contagem.
+    with st.expander("Mais vagas no LinkedIn", expanded=True):
+        st.caption("Busque diretamente no LinkedIn, por senioridade e área. Esses resultados externos não entram no total do portal.")
+        for col, level in zip(st.columns(3), NIVEIS):
+            with col:
+                st.link_button(f"LinkedIn · {level}", linkedin_search_url(level, search, setor, cidade), use_container_width=True)
+    filtered = filter_jobs(rows, search, setor, modalidade, contrato, cidade, pcd, nivel)
+    filtered.sort(key=lambda r: (any(n in NIVEIS for n in row_levels(r)), r.get("verificada_em") or "", r["cargo"]), reverse=True)
     st.write(f"**{len(filtered)} oportunidades encontradas**")
     if not filtered:
         st.info("Não encontramos vagas com esses filtros. Experimente buscar outra área.")
@@ -181,7 +190,7 @@ def render_catalog():
                 st.warning("Não foi possível consultar os links do banco agora.")
         for r in subset:
             with st.container(border=True):
-                st.caption(f'{r["setor"]} • Acesso livre')
+                st.caption(f'{r["setor"]} • {" / ".join(row_levels(r))} • Acesso livre')
                 st.subheader(r["cargo"])
                 st.write(f'{r["empresa"]} · {r["cidade"]}')
                 st.caption(f'{r["modalidade"]} | {r["contrato"]}')

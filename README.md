@@ -80,3 +80,10 @@ A mentoria de carreira de R$ 45 continua separada das candidaturas. Para disponi
 ## Limites conhecidos
 
 O login, as RLS e as automações não estão confirmados em ambiente real até as contas serem conectadas e configuradas. O checkout de vagas foi removido; a mentoria permanece opcional. As 27 vagas públicas são uma seleção inicial, concentrada em São Paulo; não são garantia de que a vaga continuará aberta. Sessão de login fica no navegador enquanto a sessão Streamlit estiver ativa; uma reconexão pode exigir novo código.
+
+
+#### Senioridade e busca no LinkedIn
+
+A seleção inicial mostra oportunidades Júnior, Pleno e Sênior. A busca do Himalayas alterna os filtros oficiais Entry-level, Mid-level e Senior; as senioridades informadas pela fonte são preservadas (inclusive múltiplas). Estágios, trainees, aprendizes e vagas que não indiquem um dos níveis prioritários não entram nessa importação. A seleção nacional anterior permanece disponível em Todos, com os níveis não comprovados sinalizados como Não informado. O catálogo distingue a contagem total da seleção por filtros.
+
+Os atalhos LinkedIn abrem pesquisas no próprio LinkedIn por nível, cargo/área e localidade. Nenhum anúncio do LinkedIn é coletado, republicado ou contado no catálogo; uma integração de dados exigiria autorização apropriada do titular.

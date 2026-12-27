@@ -3,6 +3,7 @@
 Dados ficam no processo do portal; nunca em feed para terceiros ou no GitHub.
 Termos: https://himalayas.app/terms (API Users, 113).
 """
+from collections import deque
 from datetime import datetime, timezone
 from hashlib import sha256
 from threading import Lock, Thread
@@ -14,11 +15,12 @@ import json
 import re
 import time
 
-from portal import normalize, https_url, today
+from portal import normalize, https_url, today, NIVEIS, job_levels
 
 ENDPOINT = "https://himalayas.app/jobs/api/search"
 TARGET = 1000
-MAX_PAGES = 75
+MAX_PAGES = 90
+LEVEL_QUERIES = ("Entry-level", "Mid-level", "Senior")
 TTL = 12 * 3600
 COUNTRY_NAMES = {"brazil", "brasil", "br"}
 CONTRACTS = {"full time": "Tempo integral", "part time": "Meio período",
@@ -75,6 +77,10 @@ def clean(job, now):
     contract = normalize(job.get("employmentType")).replace("-", " ")
     if contract == "volunteer":
         return None
+    contract_label = CONTRACTS.get(contract, "Não informado")
+    levels = job_levels(title, contract_label, job.get("seniority"))
+    if not any(level in NIVEIS for level in levels):
+        return None
     try:
         expiry = float(job["expiryDate"])
         if expiry <= now or expiry != expiry:
@@ -87,12 +93,12 @@ def clean(job, now):
     consulted = datetime.fromtimestamp(now, ZoneInfo("America/Sao_Paulo")).date().isoformat()
     return dict(id="himalayas-"+sha256(guid.encode()).hexdigest()[:24],
                 cargo=title.strip(), empresa=company.strip(), cidade=city,
-                setor=classify(job), modalidade="Remoto", contrato=CONTRACTS.get(contract,"Não informado"),
+                setor=classify(job), modalidade="Remoto", contrato=contract_label, niveis=levels,
                 pcd="Não informado", url=link, verificada_em=consulted,
                 prazo=prazo, expira_epoch=expiry, fonte="Himalayas", premium=False)
 
-def request_page(page, api_key=""):
-    params = urlencode(dict(country="BR", sort="recent", page=page, ai_training="hide"))
+def request_page(page, api_key="", seniority="Entry-level"):
+    params = urlencode(dict(country="BR", sort="recent", page=page, ai_training="hide", seniority=seniority))
     headers = {"Accept":"application/json","User-Agent":"MeNotaRecruta/1.0 (+https://me-nota-recruta.streamlit.app)"}
     if api_key:
         headers["Authorization"] = "Bearer "+api_key
@@ -110,17 +116,23 @@ def fetch_catalog(api_key="", target=TARGET, fetch=request_page, progress=None,
     target = min(TARGET, max(0,target))
     if target == 0:
         return result, "pronto"
-    for page in range(1, min(MAX_PAGES, max_pages)+1):
-        if page > 1:
+    # Alterna as três senioridades para não concentrar o catálogo em um único nível.
+    active = deque((level, 1) for level in LEVEL_QUERIES)
+    for attempt in range(min(MAX_PAGES, max_pages)):
+        if not active:
+            break
+        level, page = active.popleft()
+        if attempt:
             pause(1.1)
         try:
-            batch = fetch(page,api_key)
+            batch = fetch(page, api_key, level)
             if not isinstance(batch,list):
                 raise ValueError("Resposta inválida")
         except (HTTPError, URLError, OSError, TimeoutError, ValueError, TypeError):
             return result, "parcial" if result else "indisponível"
         if not batch:
-            break
+            continue
+        active.append((level, page + 1))
         timestamp = now()
         for job in batch:
             row = clean(job,timestamp)
