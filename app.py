@@ -2,6 +2,7 @@ import time
 import re
 import streamlit as st
 from hero import render_hero
+from jooble import fetch_catalog, TARGET
 from portal import (Supabase, ServiceError, public_catalog, filter_jobs, https_url,
                     SETORES, MODALIDADES, CONTRATOS, visible)
 
@@ -118,6 +119,10 @@ def unlock(demo=False):
 def load_db_catalog(endpoint, publishable_key):
     return Supabase(endpoint, publishable_key).catalog()
 
+@st.cache_data(ttl=86400, max_entries=1, show_spinner="Consultando oportunidades no Jooble...")
+def load_jooble_catalog(jooble_key, day_catalog):
+    return fetch_catalog(jooble_key, target=max(0, TARGET-len(day_catalog)), existing=day_catalog)
+
 render_hero()
 session = auth_session()
 paid = False
@@ -127,6 +132,11 @@ if session and sb:
     except ServiceError:
         st.warning("Não foi possível consultar seu acesso. Tente atualizar a página.")
 public = public_catalog()
+jooble_key = setting("JOOBLE_API_KEY")
+jooble_status = None
+if jooble_key and setting("JOOBLE_ENABLED", False) is True:
+    imported, jooble_status = load_jooble_catalog(jooble_key, public)
+    public = public + imported
 db_rows = []
 if sb:
     try:
@@ -141,7 +151,7 @@ premium_ready = any(r.get("premium") for r in db_rows)
 rows = [r for r in rows if not r.get("premium") or payments or paid]
 nav, action = st.columns([2, 1])
 with nav:
-    st.caption("Consulta gratuita • Candidaturas nas páginas oficiais")
+    st.caption("Consulta gratuita • Links para as fontes")
     if session:
         st.write("💗 Acesso premium liberado!" if paid else "💗 Você está conectado.")
         if st.button("Atualizar acesso"):
@@ -160,6 +170,8 @@ with action:
     if not paid and st.button("Conhecer acesso premium", type="primary", use_container_width=True):
         unlock(demo=not payments)
 st.subheader("Encontre sua próxima vaga")
+if jooble_status == "indisponível":
+    st.caption("Fonte Jooble temporariamente indisponível. A seleção pública continua acessível.")
 search = st.text_input("Buscar vaga", placeholder="Cargo, empresa, cidade ou setor")
 a, b = st.columns(2)
 with a:
@@ -202,7 +214,7 @@ else:
                 if st.button("🔒 Quero me candidatar", key=f'premium-{r["id"]}', type="primary", use_container_width=True):
                     unlock()
             elif https_url(link):
-                st.link_button("Ver vaga na fonte original", link, use_container_width=True, type="primary")
+                st.link_button("Ver vaga no Jooble" if r.get("fonte") == "Jooble" else "Ver vaga na fonte original", link, use_container_width=True, type="primary")
             else:
                 st.caption("Link temporariamente indisponível.")
 st.caption("As vagas podem encerrar antes do prazo. Confirme os detalhes na página de cada empresa.")

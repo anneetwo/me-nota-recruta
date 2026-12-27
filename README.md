@@ -49,6 +49,14 @@ A rotina `scripts/sync_jobs.py` recupera a lista completa oficial, filtra posiç
 
 Agendar a rotina via GitHub Actions (`.github/workflows/sync-jobs.yml`, 07:23 de Brasília diariamente; agendamentos podem sofrer atrasos). Inserir SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY em **Actions secrets**, nunca no código. Executar manualmente antes de confiar no agendamento. Se a criação de workflow pelo GitHub estiver bloqueada, o arquivo de modelo `scripts/sync-jobs.workflow.yml` pode ser copiado manualmente para `.github/workflows/sync-jobs.yml`.
 
+#### Fonte opcional Jooble (meta de 1.000 vagas públicas)
+
+Solicitar uma chave brasileira em https://br.jooble.org/api/about, informando o portal. Revisar os termos vigentes de publicação. No Secrets do Streamlit, preencher JOOBLE_API_KEY e definir JOOBLE_ENABLED=true. Não enviar a chave ao GitHub nem a mensagens. A fonte é desativada por padrão.
+
+A API será consultada para educação, financeiro, tecnologia, administrativo e terceiro setor. A busca procura completar 1.000 anúncios no total, sem fabricar registros quando a API retorna menos. Os resultados têm links do Jooble, são gratuitos e deduplicados por ID e, quando há empresa identificada, cargo/empresa/localidade. A classificação do setor é automática e pode exigir revisão editorial; informações não comprovadas ficam como não informadas. São até 40 consultas por ciclo, com cache de 24 horas no processo Streamlit, abaixo das 100 consultas/dia da modalidade gratuita quando não há reinícios. Reinícios podem consumir a cota; a API recusa novas requisições após o limite. Em falhas, a seleção manual permanece disponível. A integração precisa ser testada com a chave real.
+
+Documentação: https://help.jooble.org/en/support/solutions/articles/60001448238-rest-api-documentation
+
 ### 3. Pagamentos Kiwify (mantidos desativados até validação)
 
 1. Validar com orientação jurídica local a cobrança por curadoria de vagas (não por candidatura), inclusive autorização das fontes e termos de uso. Manter anúncios públicos gratuitos. Uma alternativa é vender materiais de carreira, alertas e mentoria em vez de cobrar para se candidatar.
