@@ -1,0 +1,23 @@
+"""Smoke test da interface no ambiente Streamlit, com data dos anúncios fixa."""
+from datetime import date
+from pathlib import Path
+from unittest.mock import patch
+from streamlit.testing.v1 import AppTest
+
+def run():
+    with patch("portal.today", return_value=date(2026,12,27)):
+        at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()
+        assert not at.exception
+        assert len(at.get("link_button")) == 12
+        at.text_input[0].set_value("dados").run()
+        assert not at.exception
+        assert len(at.get("link_button")) == 2
+        at.button[1].click().run()
+        assert not at.exception
+        assert any("Kiwify" in b.label and b.disabled for b in at.button)
+        at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()
+        at.button[0].click().run()
+        assert not at.exception
+        assert any("Cadastro em preparação" in x.value for x in at.info)
+if __name__ == "__main__":
+    run()

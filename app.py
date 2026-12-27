@@ -1,41 +1,221 @@
+import time
+import re
 import streamlit as st
-import pandas as pd
-from pathlib import Path
-from urllib.parse import urlparse
+from hero import render_hero
+from portal import (Supabase, ServiceError, public_catalog, filter_jobs, https_url,
+                    SETORES, MODALIDADES, CONTRATOS, visible)
 
-st.set_page_config(page_title="Me Nota, Recruta", page_icon="💗", layout="wide")
-st.markdown("""<style>
-.hero{background:radial-gradient(circle at 100% 100%,#a9c7f4 0 18%,transparent 18.5%),radial-gradient(circle at 0 0,#efb6d0 0 14%,transparent 14.5%),#f7e3ed;border-radius:28px;padding:26px;display:flex;align-items:center;gap:22px;flex-wrap:wrap;color:#292d59}
-.hero h1{color:#292d59;font-family:Verdana,sans-serif;font-weight:900;font-size:clamp(26px,5vw,42px);margin:0;padding:0}.hero p{color:#292d59;margin:8px 0}.hero svg{width:115px;flex-shrink:0} [data-testid="stVerticalBlockBorderWrapper"]{border-radius:18px}
-</style><div class="hero"><svg viewBox="0 0 120 130" role="img" aria-label="Mascote sorridente"><g transform="rotate(-6 55 65)"><rect x="10" y="15" width="92" height="105" rx="14" fill="#fff" stroke="#d9c8d5" stroke-width="2"/><path d="M24 15H88Q102 15 102 29V40H10V29Q10 15 24 15" fill="#4263ba"/><rect x="42" y="24" width="25" height="6" rx="3" fill="#efb6d0"/><g fill="white" stroke="#292d59" stroke-width="3"><circle cx="35" cy="65" r="14"/><circle cx="77" cy="65" r="14"/></g><g fill="#292d59"><circle cx="40" cy="61" r="8"/><circle cx="82" cy="61" r="8"/></g><g fill="white"><circle cx="43" cy="58" r="3"/><circle cx="85" cy="58" r="3"/></g><g fill="#efb6d0"><ellipse cx="24" cy="86" rx="7" ry="4"/><ellipse cx="88" cy="86" rx="7" ry="4"/></g><path d="M43 85Q56 101 69 85" fill="none" stroke="#292d59" stroke-width="3" stroke-linecap="round"/><path d="M34 108H79" stroke="#c6d9f5" stroke-width="4" stroke-linecap="round"/></g><circle cx="101" cy="20" r="17" fill="#bd2868" stroke="#f7e3ed" stroke-width="3"/><text x="101" y="27" text-anchor="middle" font-size="22" font-weight="bold" fill="white">1</text></svg><div><strong>@menotarecruta</strong><h1>Me Nota, Recruta!</h1><p>Sua próxima oportunidade começa aqui.</p><p>Portal gratuito de vagas • Candidate-se na fonte original.</p></div></div>""", unsafe_allow_html=True)
-df = pd.read_csv(Path(__file__).parent / "vagas.csv").fillna("")
-demo = st.toggle("Mostrar exemplos fictícios", value=False)
-if not demo:
-    df = df[df["exemplo"].astype(str).str.lower() != "sim"]
-busca = st.text_input("Buscar cargo, empresa ou cidade")
-colunas = st.columns(2)
-for i, campo in enumerate(["setor", "modalidade", "contrato", "cidade"]):
-    with colunas[i % 2]:
-        op = st.selectbox(campo.capitalize(), ["Todos"] + sorted(df[campo].unique().tolist()))
-        if op != "Todos":
-            df = df[df[campo] == op]
-if st.checkbox("Somente vagas exclusivas para PCD"):
-    df = df[df["pcd"].astype(str).str.lower() == "sim"]
-if busca:
-    df = df[df[["cargo", "empresa", "cidade"]].apply(lambda r: busca.casefold() in " ".join(r).casefold(), axis=1)]
-st.write(f"**{len(df)} oportunidades encontradas**")
-if df.empty:
-    st.info("Nenhuma vaga disponível com esses filtros. Novas oportunidades serão adicionadas após verificação.")
-for _, vaga in df.iterrows():
-    with st.container(border=True):
-        st.subheader(vaga["cargo"])
-        st.write(f'{vaga["empresa"]} · {vaga["cidade"]}')
-        st.caption(f'{vaga["setor"]} | {vaga["modalidade"]} | {vaga["contrato"]}')
-        if vaga["exemplo"] == "sim":
-            st.warning("Exemplo fictício — não aceita candidaturas.")
-        elif urlparse(vaga["url"]).scheme == "https" and urlparse(vaga["url"]).netloc:
-            st.link_button("Ver vaga na fonte original", vaga["url"])
+st.set_page_config(page_title="Me Nota, Recruta!", page_icon="💗", layout="wide")
+
+def setting(key, default=""):
+    try:
+        return st.secrets.get(key, default)
+    except (FileNotFoundError, KeyError, st.errors.StreamlitSecretNotFoundError):
+        return default
+
+url, key = setting("SUPABASE_URL"), setting("SUPABASE_PUBLISHABLE_KEY")
+sb = None
+if url and key:
+    try:
+        sb = Supabase(url, key)
+    except ValueError:
+        pass
+checkout = setting("KIWIFY_CHECKOUT_URL")
+privacy, terms = setting("PRIVACY_URL"), setting("TERMS_URL")
+support = setting("SUPPORT_EMAIL")
+login_ready = bool(sb and https_url(privacy) and support)
+# Require the hosted checkout to be a Kiwify domain. No payment enabled by default.
+from urllib.parse import urlparse
+def kiwify_url(value):
+    return https_url(value) and (urlparse(value).hostname == "kiwify.com.br" or
+                                 urlparse(value).hostname.endswith(".kiwify.com.br") or
+                                 urlparse(value).hostname == "kiwify.com" or
+                                 urlparse(value).hostname.endswith(".kiwify.com"))
+payments = bool(login_ready and setting("PAYMENTS_ENABLED", False) is True and
+                kiwify_url(checkout) and https_url(terms))
+
+def save_session(data):
+    if not data.get("access_token") or not data.get("refresh_token") or not data.get("user", {}).get("email"):
+        raise ServiceError()
+    st.session_state.auth = {
+        "access": data["access_token"], "refresh": data["refresh_token"],
+        "email": data["user"]["email"], "expires": time.time() + int(data.get("expires_in", 3600)),
+    }
+def auth_session():
+    session = st.session_state.get("auth")
+    if not session or not login_ready:
+        return None
+    if session["expires"] < time.time() + 60:
+        try:
+            save_session(sb.refresh(session["refresh"]))
+        except ServiceError:
+            st.session_state.pop("auth", None)
+            return None
+    return st.session_state.auth
+
+@st.dialog("Entrar ou criar conta")
+def login():
+    if not login_ready:
+        st.info("Cadastro em preparação. Nenhum dado será solicitado nesta demonstração.")
+        st.write("Em breve, você poderá entrar com um código enviado ao seu e-mail.")
+        return
+    st.write("Use seu e-mail para receber um código de acesso. Não é necessário criar senha.")
+    st.markdown(f"Consulte a [Política de privacidade]({privacy}).")
+    previous = st.session_state.get("otp_email", "")
+    with st.form("email_form", clear_on_submit=False):
+        email = st.text_input("E-mail", value=previous, max_chars=254).strip().lower()
+        accept = st.checkbox("Li a política de privacidade.")
+        send = st.form_submit_button("Enviar código", type="primary", use_container_width=True)
+    if send:
+        if not accept or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+            st.warning("Informe um e-mail válido e confirme a leitura da política.")
+        elif time.time() - st.session_state.get("last_otp", 0) < 60:
+            st.warning("Aguarde um minuto antes de solicitar outro código.")
+        else:
+            st.session_state.last_otp = time.time()
+            try:
+                sb.send_code(email)
+                st.session_state.otp_email = email
+                st.success("Se o serviço estiver disponível, o código será enviado ao seu e-mail.")
+            except ServiceError:
+                st.error("Não foi possível enviar o código. Tente novamente mais tarde.")
+    if st.session_state.get("otp_email"):
+        with st.form("verify_form", clear_on_submit=True):
+            st.caption(f"Código enviado para {st.session_state.otp_email}")
+            code = st.text_input("Código de acesso", max_chars=10, type="password")
+            verify = st.form_submit_button("Entrar", type="primary", use_container_width=True)
+        if verify:
+            try:
+                if not code.strip().isdigit():
+                    raise ServiceError()
+                save_session(sb.verify_code(st.session_state.otp_email, code.strip()))
+                st.session_state.pop("otp_email", None)
+                st.rerun()
+            except ServiceError:
+                st.error("Código inválido ou expirado. Solicite um novo código.")
+
+@st.dialog("Desbloqueie suas oportunidades!")
+def unlock(demo=False):
+    st.markdown("### 💗 Me Nota, Recruta")
+    st.markdown("## R$ 5,00")
+    st.write("Pagamento único para liberar a curadoria premium, incluindo as vagas que forem adicionadas ao catálogo autorizado.")
+    st.write("✓ Links diretos para candidatura\n\n✓ Diferentes setores profissionais\n\n✓ Acesso pelo seu e-mail")
+    st.caption("A cobrança é pela curadoria, não pela inscrição em processos seletivos nem pela contratação. As vagas públicas continuam gratuitas.")
+    if demo or not payments:
+        st.info("Prévia do futuro acesso premium. Nenhuma cobrança está ativa.")
+        st.button("Desbloquear pela Kiwify — em breve", disabled=True, use_container_width=True)
+    elif not session:
+        st.info("Entre ou crie sua conta antes de comprar.")
+    elif not premium_ready:
+        st.info("A curadoria premium ainda não está disponível. Nenhuma compra é oferecida neste momento.")
+    else:
+        st.write("Use no checkout o mesmo e-mail confirmado da sua conta.")
+        st.markdown(f"[Termos de compra]({terms}) · [Privacidade]({privacy})")
+        st.link_button("Desbloquear pela Kiwify", checkout, type="primary", use_container_width=True)
+        st.caption("Já pagou? Feche esta janela e use Atualizar acesso. A liberação depende da aprovação da Kiwify.")
+
+@st.cache_data(ttl=300, show_spinner=False)
+def load_db_catalog(endpoint, publishable_key):
+    return Supabase(endpoint, publishable_key).catalog()
+
+render_hero()
+session = auth_session()
+paid = False
+if session and sb:
+    try:
+        paid = sb.has_access(session["access"])
+    except ServiceError:
+        st.warning("Não foi possível consultar seu acesso. Tente atualizar a página.")
+public = public_catalog()
+db_rows = []
+if sb:
+    try:
+        db_rows = [r for r in load_db_catalog(url, key) if visible(r)]
+    except ServiceError:
+        st.warning("Banco de dados indisponível. Mostrando apenas a seleção pública de contingência.")
+# Do not put URLs of restricted listings in code, session state cache, or public CSV.
+# Public fallback remains independent from premium data.
+rows = public + db_rows
+premium_ready = any(r.get("premium") for r in db_rows)
+# Suppress premium ads until available for purchase; existing buyers remain able to access.
+rows = [r for r in rows if not r.get("premium") or payments or paid]
+nav, action = st.columns([2, 1])
+with nav:
+    st.caption("Consulta gratuita • Candidaturas nas páginas oficiais")
+    if session:
+        st.write("💗 Acesso premium liberado!" if paid else "💗 Você está conectado.")
+        if st.button("Atualizar acesso"):
+            st.rerun()
+with action:
+    if session:
+        if st.button("Sair", use_container_width=True):
+            try:
+                sb.logout(session["access"])
+            except ServiceError:
+                pass
+            st.session_state.pop("auth", None)
+            st.rerun()
+    elif st.button("Entrar / Cadastrar", use_container_width=True):
+        login()
+    if not paid and st.button("Conhecer acesso premium", type="primary", use_container_width=True):
+        unlock(demo=not payments)
+st.subheader("Encontre sua próxima vaga")
+search = st.text_input("Buscar vaga", placeholder="Cargo, empresa, cidade ou setor")
+a, b = st.columns(2)
+with a:
+    setor = st.selectbox("Setor", ["Todos"] + SETORES)
+    contrato = st.selectbox("Tipo de vaga", ["Todos"] + CONTRATOS)
+with b:
+    modalidade = st.selectbox("Modalidade", ["Todos"] + MODALIDADES)
+    cidade = st.text_input("Cidade / UF", placeholder="Ex.: São Paulo")
+pcd = st.radio("Oportunidades para PcD", ["Todas", "Inclusivas e exclusivas", "Exclusivas"], horizontal=True)
+filtered = filter_jobs(rows, search, setor, modalidade, contrato, cidade, pcd)
+filtered.sort(key=lambda r: (r.get("verificada_em") or "", r["cargo"]), reverse=True)
+st.write(f"**{len(filtered)} oportunidades encontradas**")
+if not filtered:
+    st.info("Não encontramos vagas com esses filtros. Experimente buscar outra área.")
+else:
+    per_page = 12
+    count = (len(filtered) + per_page - 1) // per_page
+    page = st.selectbox("Página", list(range(1, count+1)), key="page") if count > 1 else 1
+    subset = filtered[(page - 1)*per_page:page*per_page]
+    ids = [r["id"] for r in subset if "url" not in r]
+    db_links = {}
+    if sb and ids:
+        try:
+            db_links = sb.links(ids, session["access"] if session else None)
+        except ServiceError:
+            st.warning("Não foi possível consultar os links do banco agora.")
+    for r in subset:
+        with st.container(border=True):
+            st.caption(f'{r["setor"]} • {"Premium" if r.get("premium") else "Acesso livre"}')
+            st.subheader(r["cargo"])
+            st.write(f'{r["empresa"]} · {r["cidade"]}')
+            st.caption(f'{r["modalidade"]} | {r["contrato"]}')
+            if r["pcd"] != "Não informado":
+                st.markdown(f'♿ {r["pcd"]}')
+            if r.get("prazo"):
+                st.caption("Inscrições até " + r["prazo"][8:10] + "/" + r["prazo"][5:7] + "/" + r["prazo"][:4])
+            st.caption("Fonte: " + r["fonte"] + " • Consultada em " + r["verificada_em"])
+            link = r.get("url") or db_links.get(r["id"])
+            if r.get("premium") and not paid:
+                if st.button("🔒 Quero me candidatar", key=f'premium-{r["id"]}', type="primary", use_container_width=True):
+                    unlock()
+            elif https_url(link):
+                st.link_button("Ver vaga na fonte original", link, use_container_width=True, type="primary")
+            else:
+                st.caption("Link temporariamente indisponível.")
+st.caption("As vagas podem encerrar antes do prazo. Confirme os detalhes na página de cada empresa.")
 st.divider()
-st.subheader("Mentoria de carreira")
+st.subheader("💗 Mentoria de carreira")
 st.write("Prepare-se para sua próxima oportunidade. Mentoria por R$ 45.")
-st.caption("Link de inscrição será disponibilizado em breve.")
+if kiwify_url(setting("MENTORIA_URL")):
+    st.link_button("Conhecer a mentoria", setting("MENTORIA_URL"))
+else:
+    st.caption("Inscrições em breve.")
+if support:
+    st.caption("Contato: " + support)
+if https_url(privacy):
+    st.markdown(f"[Privacidade]({privacy})")
+if https_url(terms):
+    st.markdown(f"[Termos]({terms})")

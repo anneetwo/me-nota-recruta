@@ -1,0 +1,128 @@
+"""Regras de catálogo e cliente Supabase sem persistir credenciais no disco."""
+import csv
+import json
+import unicodedata
+from datetime import date, timedelta, datetime
+from pathlib import Path
+from urllib.parse import urlencode, urlparse
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
+from zoneinfo import ZoneInfo
+
+ROOT = Path(__file__).parent
+SETORES = ["Educação", "Financeiro", "Tecnologia", "Administrativo", "Comercial", "Saúde", "Marketing", "RH", "Outros"]
+MODALIDADES = ["Remoto", "Híbrido", "Presencial", "Não informado"]
+CONTRATOS = ["Estágio", "Trainee", "Jovem aprendiz", "CLT", "Efetivo", "Docente", "Pessoa jurídica", "Tempo integral", "Não informado"]
+PCD = ["Também para PcD", "Exclusiva para PcD", "Não informado"]
+
+class ServiceError(Exception):
+    def __init__(self, status=0):
+        self.status = status
+        super().__init__("Serviço indisponível ou solicitação recusada.")
+
+def today():
+    return datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+
+def https_url(value):
+    try:
+        p = urlparse(value or "")
+        return p.scheme == "https" and bool(p.hostname) and not p.username and not p.password
+    except ValueError:
+        return False
+
+def normalize(text):
+    return "".join(c for c in unicodedata.normalize("NFKD", str(text or "")) if not unicodedata.combining(c)).casefold()
+
+def visible(row, now=None):
+    now = now or today()
+    try:
+        return date.fromisoformat(row["verificada_em"]) >= now - timedelta(days=7) and (
+            not row.get("prazo") or date.fromisoformat(row["prazo"]) >= now
+        )
+    except (KeyError, ValueError, TypeError):
+        return False
+
+def public_catalog(now=None):
+    with (ROOT / "data/vagas_publicas.csv").open(encoding="utf-8", newline="") as f:
+        return [dict(r, premium=False) for r in csv.DictReader(f) if visible(r, now) and https_url(r["url"])]
+
+def filter_jobs(rows, search="", setor="Todos", modalidade="Todos", contrato="Todos", cidade="", pcd="Todas"):
+    words = normalize(search).split()
+    aliases = {"dados": "data", "data": "dados", "analista": "analyst", "analyst": "analista",
+               "estagio": "intern", "intern": "estagio", "financeiro": "finance", "finance": "financeiro"}
+    def matches(row):
+        haystack = normalize(" ".join([row["cargo"], row["empresa"], row["cidade"], row["setor"], row["contrato"], row["modalidade"]]))
+        return all(w in haystack or (aliases.get(w) and aliases[w] in haystack) for w in words)
+    return [r for r in rows if
+            (setor == "Todos" or r["setor"] == setor) and
+            (modalidade == "Todos" or r["modalidade"] == modalidade) and
+            (contrato == "Todos" or r["contrato"] == contrato) and
+            normalize(cidade) in normalize(r["cidade"]) and
+            (pcd == "Todas" or (pcd == "Inclusivas e exclusivas" and r["pcd"] in PCD[:2]) or
+             (pcd == "Exclusivas" and r["pcd"] == PCD[1])) and
+            matches(r)]
+
+class Supabase:
+    def __init__(self, url, key):
+        if not https_url(url) or not key:
+            raise ValueError("Configuração inválida")
+        self.url, self.key = url.rstrip("/"), key
+
+    def call(self, path, method="GET", body=None, token=None, params=None, extra_headers=None):
+        if params:
+            path += "?" + urlencode(params, doseq=True)
+        headers = {"apikey": self.key, "Content-Type": "application/json", "Accept": "application/json"}
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        elif self.key.startswith("eyJ"):
+            headers["Authorization"] = "Bearer " + self.key
+        headers.update(extra_headers or {})
+        req = Request(self.url + path, method=method, headers=headers,
+                      data=json.dumps(body).encode() if body is not None else None)
+        try:
+            with urlopen(req, timeout=15) as res:
+                raw = res.read()
+                return json.loads(raw) if raw else None
+        except HTTPError as exc:
+            raise ServiceError(exc.code) from None
+        except (URLError, TimeoutError, ValueError):
+            raise ServiceError() from None
+
+    def send_code(self, email):
+        return self.call("/auth/v1/otp", "POST", {"email": email, "create_user": True})
+
+    def verify_code(self, email, code):
+        return self.call("/auth/v1/verify", "POST", {"email": email, "token": code, "type": "email"})
+
+    def refresh(self, refresh_token):
+        return self.call("/auth/v1/token", "POST", {"refresh_token": refresh_token}, params={"grant_type": "refresh_token"})
+
+    def logout(self, token):
+        return self.call("/auth/v1/logout", "POST", token=token)
+
+    def catalog(self):
+        # Paginação explícita segundo o limite padrão do PostgREST. URLs ficam em outra tabela.
+        out = []
+        for offset in range(0, 50000, 500):
+            page = self.call("/rest/v1/jobs", params={
+                "select": "id,cargo,empresa,cidade,setor,modalidade,contrato,pcd,premium,verificada_em,prazo,fonte",
+                "order": "id.asc", "limit": 500, "offset": offset,
+            }) or []
+            out.extend(page)
+            if len(page) < 500:
+                break
+        return out
+
+    def has_access(self, token):
+        return self.call("/rest/v1/rpc/has_premium_access", "POST", {}, token=token) is True
+
+    def links(self, ids, token=None):
+        if not ids:
+            return {}
+        # IDs gerados como UUID no banco e validados antes de compor filtro.
+        from uuid import UUID
+        keys = [str(UUID(str(i))) for i in ids]
+        rows = self.call("/rest/v1/job_links", token=token, params={
+            "select": "job_id,url", "job_id": "in.(" + ",".join(keys) + ")"
+        }) or []
+        return {r["job_id"]: r["url"] for r in rows if https_url(r["url"])}
