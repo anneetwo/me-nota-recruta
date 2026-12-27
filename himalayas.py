@@ -3,7 +3,6 @@
 Dados ficam no processo do portal; nunca em feed para terceiros ou no GitHub.
 Termos: https://himalayas.app/terms (API Users, 113).
 """
-from collections import deque
 from datetime import datetime, timezone
 from hashlib import sha256
 from threading import Lock, Thread
@@ -15,26 +14,46 @@ import json
 import re
 import time
 
-from portal import normalize, https_url, today, NIVEIS, job_levels
+from portal import normalize, https_url, today, NIVEIS, job_levels, CATALOG_TARGET
 
 ENDPOINT = "https://himalayas.app/jobs/api/search"
-TARGET = 1000
-MAX_PAGES = 90
+TARGET = CATALOG_TARGET
+MAX_PAGES = 360
 LEVEL_QUERIES = ("Entry-level", "Mid-level", "Senior")
+COMBINED_LEVELS = ",".join(LEVEL_QUERIES)
+# Sementes para trazer áreas variadas logo no começo, sem alterar a classificação real.
+SECTOR_QUERIES = ("nonprofit", "education", "finance", "healthcare", "legal", "human resources",
+                  "customer support", "marketing", "logistics", "product management",
+                  "design", "research", "sustainability", "insurance", "travel")
 TTL = 12 * 3600
 COUNTRY_NAMES = {"brazil", "brasil", "br"}
 CONTRACTS = {"full time": "Tempo integral", "part time": "Meio período",
              "contractor": "Contrato", "temporary": "Temporário", "intern": "Estágio"}
 RULES = [
-    ("Terceiro setor", r"\b(nonprofit|non.profit|not.for.profit|ngo|ong|third sector|terceiro setor|sem fins lucrativos)\b"),
-    ("Educação", r"\b(education|teaching|teacher|tutor|pedagog\w*|docente|professor\w*|educa[cç][aã]o|educador\w*|instructional design)\b"),
-    ("Financeiro", r"\b(finance\w*|financial|accounting|accountant|bookkeep\w*|contab\w*|tesouraria|controladoria|fp&a|audit\w*|payroll|pagamentos|financeir\w*)\b"),
-    ("RH", r"\b(human resources|recruit\w*|talent acquisition|people operations|hr|rh|recrut\w*)\b"),
-    ("Saúde", r"\b(healthcare|health|nurs\w*|clinical|medical|pharma\w*|enferm\w*|saude|psicolog\w*|psycholog\w*)\b"),
-    ("Marketing", r"\b(marketing|public relations|social media|content|copywriter|seo|growth|comunicacao|communications|branding|advertising|publicidade)\b"),
-    ("Tecnologia", r"\b(technology|software|engineer\w*|engineering|developer\w*|programa\w*|data|dados|analytics|cyber\w*|devops|frontend|backend|full.stack|sistemas|tecnologia|machine learning|ai|cloud|it support|product design|designer|design|qa)\b"),
-    ("Comercial", r"\b(sales|business development|account manager|customer success|customer support|customer service|vendas|comercial|suporte ao cliente|atendimento|e.commerce|retail)\b"),
-    ("Administrativo", r"\b(administrativ\w*|administration|operations|operacoes|executive assistant|office manager|project manage\w*|program manage\w*|project coordination|logistics|procurement|supply chain|virtual assistant)\b"),
+    ("Terceiro setor", r"\b(nonprofit|non.profit|not.for.profit|ngo|ong|third sector|terceiro setor|sem fins lucrativos|fundraising|captacao de recursos)\b"),
+    ("Jurídico e Compliance", r"\b(legal|lawyer|attorney|counsel|compliance|regulatory affairs|juridic\w*|advogad\w*|paralegal|pld)\b"),
+    ("Seguros", r"\b(insurance|underwrit\w*|actuar\w*|seguros?|seguradora\w*|sinistro\w*)\b"),
+    ("Educação", r"\b(education|teaching|teacher|tutor|pedagog\w*|docente|professor\w*|educacao|educador\w*|instructional design|learning designer)\b"),
+    ("Saúde", r"\b(healthcare|health|nurs\w*|clinical|medical|pharma\w*|enferm\w*|saude|psicolog\w*|psycholog\w*|physician|dental)\b"),
+    ("RH", r"\b(human resources|recruit\w*|talent acquisition|people operations|people & culture|hr|rh|recrut\w*|human capital|total rewards)\b"),
+    ("Energia e Sustentabilidade", r"\b(renewable energy|solar energy|wind energy|sustainab\w*|energia|environmental|esg|climate)\b"),
+    ("Turismo e Hotelaria", r"\b(tourism|travel agent|travel consultant|hospitality|hotel\w*|turismo|hoteleir\w*)\b"),
+    ("Imobiliário", r"\b(real estate|property management|imobiliari\w*|corretor de imoveis)\b"),
+    ("Indústria", r"\b(manufactur\w*|industrial|production planner|quality control|industria|manufatura)\b"),
+    ("Logística e Operações", r"\b(logistics|procurement|supply chain|warehouse|inventory|transportation|operacoes|operations|logistica|compras|suprimentos)\b"),
+    ("Dados e IA", r"\b(data scientist|data science|data analyst|data engineer\w*|data analytics|data platform|data governance|analytics engineer|business intelligence|machine learning|artificial intelligence|ai engineer|ml engineer|cientista de dados|analist\w* de dados|engenheir\w* de dados|dados|data|analytics|inteligencia artificial)\b"),
+    ("Design e Criatividade", r"\b(designer\w*|design|creative|ux|ui|motion graphics|illustrator|illustration|criativ\w*)\b"),
+    ("Produto e Projetos", r"\b(product manager|product management|product owner|product operations|analista de produto\w*|gestao de produto\w*|project manage\w*|program manage\w*|project coordination|gerente de projetos|analista de projetos|scrum master)\b"),
+    ("Financeiro", r"\b(finance\w*|financial|accounting|accountant|bookkeep\w*|contab\w*|tesouraria|controladoria|fp&a|audit\w*|payroll|pagamentos|financeir\w*|credit analyst|analista de credito|investments|investment\w*|investimento\w*|pricing|cobranca)\b"),
+    ("Atendimento ao Cliente", r"\b(customer success|customer support|customer service|client support|client success|suporte ao cliente|atendimento|contact center|call center|supporting)\b"),
+    ("Varejo e E-commerce", r"\b(e.commerce|retail|varejo|merchandis\w*|marketplace|store manager|gerente de loja)\b"),
+    ("Comunicação e Conteúdo", r"\b(public relations|content|copywriter|comunicacao|communications|editorial|journalist|jornalista|redator\w*|writer|translator|tradutor\w*)\b"),
+    ("Marketing", r"\b(marketing|social media|seo|growth|branding|advertising|publicidade|crm)\b"),
+    ("Comercial", r"\b(sales|business development|account manager|vendas|comercial|salesperson|account executive|inside sales)\b"),
+    ("Pesquisa e Ciência", r"\b(research scientist|research analyst|scientific|biolog\w*|chemistr\w*|pesquisador\w*|research|laborator\w*)\b"),
+    ("Engenharia", r"\b(civil engineer|mechanical engineer|electrical engineer|chemical engineer|structural engineer|engenharia civil|engenharia mecanica|engenharia eletrica|engenharia de producao)\b"),
+    ("Tecnologia", r"\b(technology|software|engineer\w*|engineering|developer\w*|programa\w*|cyber\w*|devops|frontend|backend|full.stack|sistemas|tecnologia|cloud|it support|qa|information technology|security engineer)\b"),
+    ("Administrativo", r"\b(administrativ\w*|administration|executive assistant|office manager|virtual assistant|office support|back office|backoffice)\b"),
 ]
 
 def classify(job):
@@ -95,10 +114,13 @@ def clean(job, now):
                 cargo=title.strip(), empresa=company.strip(), cidade=city,
                 setor=classify(job), modalidade="Remoto", contrato=contract_label, niveis=levels,
                 pcd="Não informado", url=link, verificada_em=consulted,
-                prazo=prazo, expira_epoch=expiry, fonte="Himalayas", premium=False)
+                prazo=prazo, expira_epoch=expiry, consultada_epoch=now, fonte="Himalayas", premium=False)
 
-def request_page(page, api_key="", seniority="Entry-level"):
-    params = urlencode(dict(country="BR", sort="recent", page=page, ai_training="hide", seniority=seniority))
+def request_page(page, api_key="", seniority=COMBINED_LEVELS, query=""):
+    filters = dict(country="BR", sort="recent", page=page, ai_training="hide", seniority=seniority)
+    if query:
+        filters["q"] = query
+    params = urlencode(filters)
     headers = {"Accept":"application/json","User-Agent":"MeNotaRecruta/1.0 (+https://me-nota-recruta.streamlit.app)"}
     if api_key:
         headers["Authorization"] = "Bearer "+api_key
@@ -110,29 +132,55 @@ def request_page(page, api_key="", seniority="Entry-level"):
     return data["jobs"]
 
 def fetch_catalog(api_key="", target=TARGET, fetch=request_page, progress=None,
-                  pause=time.sleep, now=time.time, max_pages=MAX_PAGES):
-    """Busca paginada, no máximo uma consulta iniciada por segundo. Sem repetição em erros."""
+                  pause=time.sleep, now=time.time, max_pages=MAX_PAGES, sector_queries=SECTOR_QUERIES):
+    """Busca as três senioridades em conjunto, reduzindo chamadas e duplicatas.
+    Uma consulta por segundo; na cota, respeita Retry-After antes de uma nova tentativa.
+    """
     result, ids, keys = [], set(), set()
-    target = min(TARGET, max(0,target))
+    target = min(TARGET, max(0, target))
     if target == 0:
         return result, "pronto"
-    # Alterna as três senioridades para não concentrar o catálogo em um único nível.
-    active = deque((level, 1) for level in LEVEL_QUERIES)
-    for attempt in range(min(MAX_PAGES, max_pages)):
-        if not active:
+    # A busca ampla intercalada com amostras por setor preserva a diversidade e evita
+    # ficar restrita aos primeiros anúncios de tecnologia.
+    plan = []
+    for page, query in enumerate(sector_queries, 1):
+        plan.append((page, ""))
+        plan.append((1, query))
+    plan.extend((page, "") for page in range(len(sector_queries)+1, MAX_PAGES+1))
+    broad_exhausted = False
+    calls = 0
+    for page, query in plan:
+        if calls >= min(MAX_PAGES, max_pages):
             break
-        level, page = active.popleft()
-        if attempt:
+        if not query and broad_exhausted:
+            continue
+        if calls:
             pause(1.1)
+        calls += 1
         try:
-            batch = fetch(page, api_key, level)
-            if not isinstance(batch,list):
+            try:
+                batch = fetch(page, api_key, COMBINED_LEVELS, query)
+            except HTTPError as exc:
+                if exc.code != 429 or calls >= min(MAX_PAGES, max_pages):
+                    raise
+                try:
+                    delay = max(1.1, float(exc.headers.get("Retry-After", "60")))
+                except (AttributeError, TypeError, ValueError):
+                    delay = 60
+                # Longa espera ou cota diária: encerre o ciclo em vez de sobrecarregar.
+                if delay > 120:
+                    raise
+                pause(delay)
+                calls += 1
+                batch = fetch(page, api_key, COMBINED_LEVELS, query)
+            if not isinstance(batch, list):
                 raise ValueError("Resposta inválida")
         except (HTTPError, URLError, OSError, TimeoutError, ValueError, TypeError):
             return result, "parcial" if result else "indisponível"
         if not batch:
+            if not query:
+                broad_exhausted = True
             continue
-        active.append((level, page + 1))
         timestamp = now()
         for job in batch:
             row = clean(job,timestamp)
@@ -156,6 +204,7 @@ class CatalogLoader:
         self.api_key, self.fetcher, self.clock = api_key, fetcher, clock
         self.lock = Lock()
         self.rows, self.state, self.started = [], "inicial", None
+        self.previous = []
 
     def _publish(self, rows):
         with self.lock:
@@ -169,27 +218,45 @@ class CatalogLoader:
             rows, state = self.rows.copy(), "indisponível"
         with self.lock:
             self.rows, self.state = rows.copy(), state
+            self.previous = []
 
     def snapshot(self):
         with self.lock:
             timestamp = self.clock()
             if self.state != "atualizando" and (self.started is None or timestamp-self.started>=TTL):
                 self.started = timestamp
-                # Snapshot novo, sem manter vagas de ciclos anteriores que possam ter encerrado.
+                # Preserve os anúncios do último ciclo durante a atualização, até 24h.
+                self.previous = self.rows.copy() if self.started is not None else []
                 self.rows, self.state = [], "atualizando"
                 Thread(target=self._refresh,daemon=True).start()
-            return [r for r in self.rows if r["expira_epoch"]>timestamp], self.state
+            current = merge_catalog(self.rows, self.previous)
+            return [r for r in current if r["expira_epoch"] > timestamp and
+                    r.get("consultada_epoch", 0) >= timestamp-24*3600], self.state
 
 def merge_catalog(base, imported, target=TARGET):
-    """Preserva as vagas nacionais existentes; completa com vagas remotas até a meta."""
-    out = list(base)
-    ids = {r["id"] for r in out}
-    keys = {fingerprint(r) for r in out}
+    """Preserva os anúncios editoriais; deduplica as importações e limita a meta."""
+    out, ids, urls, keys = [], set(), set(), set()
+    for row in base:
+        if len(out) >= target:
+            break
+        ident, link = row["id"], row.get("url")
+        if ident in ids or (link and link in urls):
+            continue
+        out.append(row)
+        ids.add(ident)
+        if link:
+            urls.add(link)
+        keys.add(fingerprint(row))
     for row in imported:
-        if len(out)>=target:
+        if len(out) >= target:
             break
         k = fingerprint(row)
-        if row["id"] in ids or k in keys:
+        link = row.get("url")
+        if row["id"] in ids or k in keys or (link and link in urls):
             continue
-        out.append(row); ids.add(row["id"]); keys.add(k)
+        out.append(row)
+        ids.add(row["id"])
+        if link:
+            urls.add(link)
+        keys.add(k)
     return out

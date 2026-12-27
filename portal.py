@@ -11,13 +11,20 @@ from urllib.error import HTTPError, URLError
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).parent
-SETORES = ["Educação", "Financeiro", "Tecnologia", "Administrativo", "Comercial", "Saúde", "Marketing", "RH", "Terceiro setor", "Bancos", "Outros"]
+CATALOG_TARGET = 5000
+SETORES = ["Educação", "Financeiro", "Tecnologia", "Administrativo", "Comercial", "Saúde",
+           "Marketing", "RH", "Terceiro setor", "Bancos", "Dados e IA", "Design e Criatividade",
+           "Jurídico e Compliance", "Logística e Operações", "Engenharia", "Produto e Projetos",
+           "Atendimento ao Cliente", "Varejo e E-commerce", "Seguros", "Comunicação e Conteúdo",
+           "Turismo e Hotelaria", "Energia e Sustentabilidade", "Pesquisa e Ciência",
+           "Imobiliário", "Indústria", "Outros"]
 MODALIDADES = ["Remoto", "Híbrido", "Presencial", "Não informado"]
 CONTRATOS = ["Estágio", "Trainee", "Jovem aprendiz", "CLT", "Efetivo", "Docente", "Pessoa jurídica", "Tempo integral", "Meio período", "Contrato", "Temporário", "Não informado"]
 PCD = ["Também para PcD", "Exclusiva para PcD", "Não informado"]
 NIVEIS = ["Júnior", "Pleno", "Sênior"]
 FOCO_NIVEIS = "Júnior, Pleno e Sênior"
-SOURCE_LEVELS = {"entry-level": "Júnior", "mid-level": "Pleno", "senior": "Sênior"}
+SOURCE_LEVELS = {"entry-level": "Júnior", "junior": "Júnior", "mid-level": "Pleno",
+                 "midweight": "Pleno", "senior": "Sênior"}
 
 class ServiceError(Exception):
     def __init__(self, status=0):
@@ -108,7 +115,8 @@ def filter_jobs(rows, search="", setor="Todos", modalidade="Todos", contrato="To
         return all(w in haystack or (aliases.get(w) and aliases[w] in haystack) for w in words)
     return [r for r in rows if
             (nivel == "Todos" or (nivel == FOCO_NIVEIS and any(n in NIVEIS for n in row_levels(r))) or nivel in row_levels(r)) and
-            (setor == "Todos" or (setor == "Bancos" and is_bank(r)) or r["setor"] == setor) and
+            (setor == "Todos" or (setor == "Bancos" and is_bank(r)) or
+             (setor == "Tecnologia" and r["setor"] == "Dados e IA") or r["setor"] == setor) and
             (modalidade == "Todos" or r["modalidade"] == modalidade) and
             (contrato == "Todos" or r["contrato"] == contrato) and
             normalize(cidade) in normalize(r["cidade"]) and

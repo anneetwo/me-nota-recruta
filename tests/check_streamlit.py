@@ -9,8 +9,12 @@ def run():
         # A suíte offline valida o catálogo manual, sem consultar a API externa.
         at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"))
         at.secrets["HIMALAYAS_ENABLED"] = False
+        at.secrets["JOBICY_ENABLED"] = False
         at.run()
         assert not at.exception
+        assert "Dados e IA" in at.selectbox[0].options
+        assert "Jurídico e Compliance" in at.selectbox[0].options
+        assert any("Vagas disponíveis por setor" == x.label for x in at.expander)
         # Três atalhos externos e doze vagas por página.
         assert len(at.get("link_button")) == 15
         assert at.selectbox[2].label == "Nível da vaga"
@@ -36,6 +40,7 @@ def run():
         assert any("Bancos •" in c.value for c in at.caption)
         at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"))
         at.secrets["HIMALAYAS_ENABLED"] = False
+        at.secrets["JOBICY_ENABLED"] = False
         at.run()
         at.button[0].click().run()
         assert not at.exception

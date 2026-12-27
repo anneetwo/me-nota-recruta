@@ -2,11 +2,13 @@ import time
 import re
 import streamlit as st
 from hero import render_hero
-from jooble import fetch_catalog, TARGET
+from collections import Counter
+from jooble import fetch_catalog
+from jobicy import fetch_catalog as fetch_jobicy_catalog
 from himalayas import CatalogLoader, merge_catalog
 from portal import (Supabase, ServiceError, public_catalog, filter_jobs, https_url,
                     SETORES, MODALIDADES, CONTRATOS, visible, NIVEIS, FOCO_NIVEIS,
-                    row_levels, linkedin_search_url, bank_catalog, is_bank)
+                    row_levels, linkedin_search_url, bank_catalog, is_bank, CATALOG_TARGET)
 
 st.set_page_config(page_title="Me Nota, Recruta!", page_icon="💗", layout="wide")
 
@@ -100,11 +102,15 @@ def load_db_catalog(endpoint, publishable_key):
 
 @st.cache_data(ttl=86400, max_entries=1, show_spinner="Consultando oportunidades no Jooble...")
 def load_jooble_catalog(jooble_key, day_catalog):
-    return fetch_catalog(jooble_key, target=max(0, TARGET-len(day_catalog)), existing=day_catalog)
+    return fetch_catalog(jooble_key, target=max(0, CATALOG_TARGET-len(day_catalog)), existing=day_catalog)
 
 @st.cache_resource(max_entries=1)
 def get_himalayas_loader(api_key, catalog_version):
     return CatalogLoader(api_key)
+
+@st.cache_resource(max_entries=1)
+def get_jobicy_loader(catalog_version):
+    return CatalogLoader(fetcher=fetch_jobicy_catalog)
 
 render_hero()
 session = auth_session()
@@ -122,8 +128,10 @@ if sb:
         st.warning("Banco de dados indisponível. Mostrando apenas a seleção pública de contingência.")
 # Somente vagas autorizadas para acesso público; não exponha registros legados restritos.
 base_rows = public + db_rows
-himalayas = get_himalayas_loader(setting("HIMALAYAS_API_KEY"), "seniority-v2") if setting("HIMALAYAS_ENABLED", True) is True else None
-initial_state = himalayas.snapshot()[1] if himalayas else "desativado"
+himalayas = get_himalayas_loader(setting("HIMALAYAS_API_KEY"), "catalog-5000-v3") if setting("HIMALAYAS_ENABLED", True) is True else None
+jobicy = get_jobicy_loader("catalog-5000-v3") if setting("JOBICY_ENABLED", True) is True else None
+sources = [loader for loader in (himalayas, jobicy) if loader is not None]
+initial_updating = any(state == "atualizando" for _, state in [loader.snapshot() for loader in sources])
 nav, action = st.columns([2, 1])
 with nav:
     st.caption("Todas as vagas gratuitas • Sem login obrigatório")
@@ -140,19 +148,33 @@ with action:
             st.rerun()
     elif st.button("Entrar / Cadastrar", use_container_width=True):
         login()
-@st.fragment(run_every=5 if initial_state == "atualizando" else None)
+@st.fragment(run_every=5 if initial_updating else None)
 def render_catalog():
-    remote, state = himalayas.snapshot() if himalayas else ([], "desativado")
-    rows = merge_catalog(base_rows, remote)
+    snapshots = [loader.snapshot() for loader in (jobicy,himalayas) if loader is not None]
+    incoming = [row for items, _ in snapshots for row in items]
+    states = [state for _, state in snapshots]
+    updating = "atualizando" in states
+    rows = merge_catalog(base_rows, incoming, target=CATALOG_TARGET)
     st.subheader("Encontre sua próxima vaga")
-    st.caption(f"{len(rows)} vagas no catálogo • Foco em Júnior, Pleno e Sênior")
-    if state == "atualizando":
-        st.caption(f"Atualizando vagas remotas • {len(rows)} de 1.000 oportunidades na meta.")
-    elif state in {"parcial", "indisponível"}:
-        st.caption("A fonte remota retornou menos vagas que a meta neste ciclo. Nenhum anúncio foi inventado.")
-    if himalayas:
+    sector_counts = Counter(r["setor"] for r in rows)
+    st.caption(f"{len(rows):,} vagas no catálogo".replace(",", ".") + f" • {len(sector_counts)} setores • Foco em Júnior, Pleno e Sênior")
+    if updating:
+        st.caption(f"Atualizando vagas remotas • {len(rows):,} de {CATALOG_TARGET:,} oportunidades na meta.".replace(",", "."))
+        st.progress(min(1.0, len(rows)/CATALOG_TARGET))
+    elif sources and len(rows) < CATALOG_TARGET:
+        st.caption("As fontes retornaram menos vagas válidas que a meta neste ciclo. O total exibe apenas anúncios realmente recuperados.")
+    if sources:
         st.caption("Vagas remotas para candidatos no Brasil, inclusive internacionais; confirme idioma e requisitos na fonte.")
-        st.markdown("Fonte das vagas remotas: [Himalayas](https://himalayas.app).")
+        links = []
+        if himalayas:
+            links.append("[Himalayas](https://himalayas.app)")
+        if jobicy:
+            links.append("[Jobicy](https://jobicy.com)")
+        st.markdown("Fontes das vagas remotas: " + " • ".join(links) + ".")
+    with st.expander("Vagas disponíveis por setor"):
+        st.dataframe([{"Setor": area, "Vagas": sector_counts[area]} for area in SETORES if sector_counts[area]],
+                     hide_index=True, use_container_width=True)
+        st.caption(f"Bancos: {sum(is_bank(row) for row in rows)} vagas já incluídas nos setores acima.")
     if jooble_status == "indisponível":
         st.caption("Fonte Jooble temporariamente indisponível. A seleção pública continua acessível.")
     search = st.text_input("Buscar vaga", placeholder="Cargo, empresa, cidade ou setor")
@@ -211,15 +233,15 @@ def render_catalog():
                 if r["pcd"] != "Não informado":
                     st.markdown(f'♿ {r["pcd"]}')
                 if r.get("prazo"):
-                    st.caption(("Expiração prevista na fonte: " if r.get("fonte")=="Himalayas" else "Inscrições até ") + r["prazo"][8:10] + "/" + r["prazo"][5:7] + "/" + r["prazo"][:4])
+                    st.caption(("Expiração prevista na fonte: " if r.get("fonte") in {"Himalayas","Jobicy"} else "Inscrições até ") + r["prazo"][8:10] + "/" + r["prazo"][5:7] + "/" + r["prazo"][:4])
                 st.caption("Fonte: " + r["fonte"] + " • Consultada em " + r["verificada_em"])
                 link = r.get("url") or db_links.get(r["id"])
                 if https_url(link):
-                    st.link_button({"Jooble":"Ver vaga no Jooble","Himalayas":"Ver vaga no Himalayas"}.get(r.get("fonte"),"Ver vaga na fonte original"), link, use_container_width=True, type="primary")
+                    st.link_button({"Jooble":"Ver vaga no Jooble","Himalayas":"Ver vaga no Himalayas","Jobicy":"Ver vaga no Jobicy"}.get(r.get("fonte"),"Ver vaga na fonte original"), link, use_container_width=True, type="primary")
                 else:
                     st.caption("Link temporariamente indisponível.")
     st.caption("As vagas podem encerrar antes do prazo. Confirme os detalhes na página de cada empresa.")
-    if initial_state == "atualizando" and state != "atualizando":
+    if initial_updating and not updating:
         st.rerun()
 
 render_catalog()

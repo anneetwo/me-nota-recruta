@@ -61,7 +61,7 @@ Documentação: https://help.jooble.org/en/support/solutions/articles/6000144823
 
 Fonte pública oficial que autoriza a publicação no próprio portal, com atribuição e link de candidatura inalterado: https://himalayas.app/api e https://himalayas.app/terms (cláusula 113). A busca é ativada por padrão, sem chave, no servidor Streamlit. Uma chave gratuita opcional em HIMALAYAS_API_KEY aumenta a cota. Em caso de limitação ou indisponibilidade, o portal exibe somente os anúncios realmente recuperados, sem repetições ou vagas fictícias.
 
-O catálogo completa a seleção nacional até a meta de mil vagas com anúncios remotos elegíveis a candidatos no Brasil; vagas internacionais podem exigir outros idiomas e horários. Conserva as categorias atuais, com classificação automática sujeita a revisão. A atualização é incremental em segundo plano, no máximo uma requisição por segundo, e usa cache compartilhado no processo (12h). Vagas expiradas são removidas. Os dados não são exportados nem gravados no GitHub, não são encaminhados a outros agregadores, e cada link de candidatura leva ao Himalayas como exige a licença. As vagas seguem gratuitas sem exigir login.
+O catálogo completa a seleção nacional até a meta de cinco mil vagas com anúncios remotos elegíveis a candidatos no Brasil; vagas internacionais podem exigir outros idiomas e horários. Conserva as categorias atuais, com classificação automática sujeita a revisão. A atualização é incremental em segundo plano, no máximo uma requisição por segundo, e usa cache compartilhado no processo (12h). Vagas expiradas são removidas. Os dados não são exportados nem gravados no GitHub, não são encaminhados a outros agregadores, e cada link de candidatura leva ao Himalayas como exige a licença. As vagas seguem gratuitas sem exigir login.
 
 ### 3. Mentoria opcional
 
@@ -84,10 +84,18 @@ O login, as RLS e as automações não estão confirmados em ambiente real até 
 
 #### Senioridade e busca no LinkedIn
 
-A seleção inicial mostra oportunidades Júnior, Pleno e Sênior. A busca do Himalayas alterna os filtros oficiais Entry-level, Mid-level e Senior; as senioridades informadas pela fonte são preservadas (inclusive múltiplas). Estágios, trainees, aprendizes e vagas que não indiquem um dos níveis prioritários não entram nessa importação. A seleção nacional anterior permanece disponível em Todos, com os níveis não comprovados sinalizados como Não informado. O catálogo distingue a contagem total da seleção por filtros.
+A seleção inicial mostra oportunidades Júnior, Pleno e Sênior. A busca do Himalayas combina os filtros oficiais Entry-level, Mid-level e Senior e intercala consultas temáticas para diversificar os anúncios; as senioridades informadas pela fonte são preservadas (inclusive múltiplas). Estágios, trainees, aprendizes e vagas que não indiquem um dos níveis prioritários não entram nessa importação. A seleção nacional anterior permanece disponível em Todos, com os níveis não comprovados sinalizados como Não informado. O catálogo distingue a contagem total da seleção por filtros.
 
 Os atalhos LinkedIn abrem pesquisas no próprio LinkedIn por nível, cargo/área e localidade. Nenhum anúncio do LinkedIn é coletado, republicado ou contado no catálogo; uma integração de dados exigiria autorização apropriada do titular.
 
 #### Vagas em bancos
 
 O filtro Bancos seleciona empregadores bancários identificados sem retirar seus cargos das áreas originais (Financeiro, Tecnologia, Marketing, Administrativo e Comercial). A seleção editorial em data/vagas_bancos.csv contém links de candidaturas nos sites de carreira das próprias instituições, consultados em 27/12/2026. Vagas individuais têm validade editorial de sete dias e devem ser rechecadas; a disponibilidade pode mudar antes disso, e detalhes não confirmados ficam como Não informado. As páginas oficiais adicionais são atalhos externos, não contam como vagas.
+
+
+#### Catálogo ampliado para 5.000 vagas
+
+A meta é 5.000 vagas únicas, com 26 opções de setor (Bancos também funciona como filtro transversal).
+O painel mostra contagens reais por setor, nunca quotas fictícias. Dados e IA é uma subárea que também pode ser vista ao filtrar Tecnologia.
+A fonte Himalayas consulta os três níveis em conjunto e intercala pesquisas temáticas; até 360 requisições por atualização, respeitando o limite e Retry-After. Se houver cota diária ou insuficiência, o total pode ficar abaixo da meta. A chave gratuita opcional é recomendada para sincronizações de maior volume.
+A segunda fonte, Jobicy (https://jobicy.com/jobs-rss-feed), permite divulgar anúncios no próprio site gratuitamente, preservando o link e atribuição. A integração consulta apenas o acesso público para Brasil, LATAM e Anywhere, filtra níveis de entrada/júnior/pleno/sênior e percorre cursores oficiais com cache de 12h. Não usa créditos, chave comercial nem republica descrições. Anúncios saem ao expirar ou ao não retornarem no próximo ciclo. As fontes são deduplicadas e o total é limitado a 5.000; vagas nacionais e bancárias têm prioridade na composição da base.
