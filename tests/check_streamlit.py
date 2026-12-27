@@ -15,9 +15,10 @@ def run():
         at.selectbox[0].set_value("Terceiro setor").run()
         assert not at.exception
         assert len(at.get("link_button")) == 1
-        at.button[1].click().run()
-        assert not at.exception
-        assert any("Kiwify" in b.label and b.disabled for b in at.button)
+        assert all("premium" not in b.label.lower() for b in at.button)
+        assert all("Acesso livre" in c.value for c in at.caption if "Terceiro setor •" in c.value)
+        assert not any("R$ 5,00" in x.value for x in at.markdown)
+        assert any("R$ 45" in x.value for x in at.markdown)
         at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()
         at.button[0].click().run()
         assert not at.exception

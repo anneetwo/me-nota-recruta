@@ -21,19 +21,16 @@ if url and key:
         sb = Supabase(url, key)
     except ValueError:
         pass
-checkout = setting("KIWIFY_CHECKOUT_URL")
 privacy, terms = setting("PRIVACY_URL"), setting("TERMS_URL")
 support = setting("SUPPORT_EMAIL")
 login_ready = bool(sb and https_url(privacy) and support)
-# Require the hosted checkout to be a Kiwify domain. No payment enabled by default.
+# O link de pagamento é reservado à mentoria, nunca às vagas.
 from urllib.parse import urlparse
 def kiwify_url(value):
     return https_url(value) and (urlparse(value).hostname == "kiwify.com.br" or
                                  urlparse(value).hostname.endswith(".kiwify.com.br") or
                                  urlparse(value).hostname == "kiwify.com" or
                                  urlparse(value).hostname.endswith(".kiwify.com"))
-payments = bool(login_ready and setting("PAYMENTS_ENABLED", False) is True and
-                kiwify_url(checkout) and https_url(terms))
 
 def save_session(data):
     if not data.get("access_token") or not data.get("refresh_token") or not data.get("user", {}).get("email"):
@@ -95,26 +92,6 @@ def login():
             except ServiceError:
                 st.error("Código inválido ou expirado. Solicite um novo código.")
 
-@st.dialog("Desbloqueie suas oportunidades!")
-def unlock(demo=False):
-    st.markdown("### 💗 Me Nota, Recruta")
-    st.markdown("## R$ 5,00")
-    st.write("Pagamento único para liberar a curadoria premium, incluindo as vagas que forem adicionadas ao catálogo autorizado.")
-    st.write("✓ Links diretos para candidatura\n\n✓ Diferentes setores profissionais\n\n✓ Acesso pelo seu e-mail")
-    st.caption("A cobrança é pela curadoria, não pela inscrição em processos seletivos nem pela contratação. As vagas públicas continuam gratuitas.")
-    if demo or not payments:
-        st.info("Prévia do futuro acesso premium. Nenhuma cobrança está ativa.")
-        st.button("Desbloquear pela Kiwify — em breve", disabled=True, use_container_width=True)
-    elif not session:
-        st.info("Entre ou crie sua conta antes de comprar.")
-    elif not premium_ready:
-        st.info("A curadoria premium ainda não está disponível. Nenhuma compra é oferecida neste momento.")
-    else:
-        st.write("Use no checkout o mesmo e-mail confirmado da sua conta.")
-        st.markdown(f"[Termos de compra]({terms}) · [Privacidade]({privacy})")
-        st.link_button("Desbloquear pela Kiwify", checkout, type="primary", use_container_width=True)
-        st.caption("Já pagou? Feche esta janela e use Atualizar acesso. A liberação depende da aprovação da Kiwify.")
-
 @st.cache_data(ttl=300, show_spinner=False)
 def load_db_catalog(endpoint, publishable_key):
     return Supabase(endpoint, publishable_key).catalog()
@@ -125,12 +102,6 @@ def load_jooble_catalog(jooble_key, day_catalog):
 
 render_hero()
 session = auth_session()
-paid = False
-if session and sb:
-    try:
-        paid = sb.has_access(session["access"])
-    except ServiceError:
-        st.warning("Não foi possível consultar seu acesso. Tente atualizar a página.")
 public = public_catalog()
 jooble_key = setting("JOOBLE_API_KEY")
 jooble_status = None
@@ -140,22 +111,16 @@ if jooble_key and setting("JOOBLE_ENABLED", False) is True:
 db_rows = []
 if sb:
     try:
-        db_rows = [r for r in load_db_catalog(url, key) if visible(r)]
+        db_rows = [r for r in load_db_catalog(url, key) if visible(r) and not r.get("premium")]
     except ServiceError:
         st.warning("Banco de dados indisponível. Mostrando apenas a seleção pública de contingência.")
-# Do not put URLs of restricted listings in code, session state cache, or public CSV.
-# Public fallback remains independent from premium data.
+# Somente vagas autorizadas para acesso público; não exponha registros legados restritos.
 rows = public + db_rows
-premium_ready = any(r.get("premium") for r in db_rows)
-# Suppress premium ads until available for purchase; existing buyers remain able to access.
-rows = [r for r in rows if not r.get("premium") or payments or paid]
 nav, action = st.columns([2, 1])
 with nav:
-    st.caption("Consulta gratuita • Links para as fontes")
+    st.caption("Todas as vagas gratuitas • Sem login obrigatório")
     if session:
-        st.write("💗 Acesso premium liberado!" if paid else "💗 Você está conectado.")
-        if st.button("Atualizar acesso"):
-            st.rerun()
+        st.write("💗 Você está conectado.")
 with action:
     if session:
         if st.button("Sair", use_container_width=True):
@@ -167,8 +132,6 @@ with action:
             st.rerun()
     elif st.button("Entrar / Cadastrar", use_container_width=True):
         login()
-    if not paid and st.button("Conhecer acesso premium", type="primary", use_container_width=True):
-        unlock(demo=not payments)
 st.subheader("Encontre sua próxima vaga")
 if jooble_status == "indisponível":
     st.caption("Fonte Jooble temporariamente indisponível. A seleção pública continua acessível.")
@@ -195,12 +158,12 @@ else:
     db_links = {}
     if sb and ids:
         try:
-            db_links = sb.links(ids, session["access"] if session else None)
+            db_links = sb.links(ids)
         except ServiceError:
             st.warning("Não foi possível consultar os links do banco agora.")
     for r in subset:
         with st.container(border=True):
-            st.caption(f'{r["setor"]} • {"Premium" if r.get("premium") else "Acesso livre"}')
+            st.caption(f'{r["setor"]} • Acesso livre')
             st.subheader(r["cargo"])
             st.write(f'{r["empresa"]} · {r["cidade"]}')
             st.caption(f'{r["modalidade"]} | {r["contrato"]}')
@@ -210,10 +173,7 @@ else:
                 st.caption("Inscrições até " + r["prazo"][8:10] + "/" + r["prazo"][5:7] + "/" + r["prazo"][:4])
             st.caption("Fonte: " + r["fonte"] + " • Consultada em " + r["verificada_em"])
             link = r.get("url") or db_links.get(r["id"])
-            if r.get("premium") and not paid:
-                if st.button("🔒 Quero me candidatar", key=f'premium-{r["id"]}', type="primary", use_container_width=True):
-                    unlock()
-            elif https_url(link):
+            if https_url(link):
                 st.link_button("Ver vaga no Jooble" if r.get("fonte") == "Jooble" else "Ver vaga na fonte original", link, use_container_width=True, type="primary")
             else:
                 st.caption("Link temporariamente indisponível.")

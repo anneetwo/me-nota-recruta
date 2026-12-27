@@ -1,6 +1,6 @@
 # 💗 Me Nota, Recruta!
 
-Portal de oportunidades com acesso livre à seleção pública, curadoria premium preparada para R$ 5 (pagamento único) e mentoria de R$ 45. Identidade visual rosa e azul com o mascote original do portal.
+Portal de oportunidades gratuitas, sem assinatura, cobrança ou login obrigatório, e mentoria opcional de R$ 45. Identidade visual rosa e azul com o mascote original do portal.
 
 **Aplicativo:** https://me-nota-recruta.streamlit.app
 
@@ -8,8 +8,8 @@ Portal de oportunidades com acesso livre à seleção pública, curadoria premiu
 
 - 27 oportunidades reais (14 de terceiro setor) encontradas em páginas de carreira em 27/12/2026. São links públicos, sem bloqueio e sem copiar descrições. O portal esconde automaticamente as vagas quando vence o prazo informado ou após sete dias sem reconferência.
 - Filtros independentes, busca sem distinção de acentos, paginação, inclusão e exclusividade PcD diferenciadas.
-- Prévia do acesso premium de R$ 5 e login por código enviado ao e-mail. **Nenhum pagamento ou coleta de e-mail será iniciado sem configuração das contas, política e contato.**
-- Supabase, autenticação, RLS, webhook verificado e sincronização disponíveis no código; ainda precisam ser configurados e validados de ponta a ponta.
+- Todas as vagas exibidas são gratuitas; a oferta premium de R$ 5 foi retirada. Login opcional por código enviado ao e-mail, ainda em preparação. A mentoria é um serviço separado.
+- Supabase, autenticação, RLS e sincronização disponíveis no código; ainda precisam ser configurados e validados de ponta a ponta. O código legado do checkout de vagas não é usado pelo portal.
 
 ## Executar localmente
 
@@ -43,7 +43,7 @@ values ('identificador', 'Empresa autorizadora', 'token-real-do-board',
         'Tecnologia', 'Referência documental da autorização', false, false);
 ```
 
-Habilitar a fonte somente após a revisão do direito de redistribuição. `premium_allowed=true` só se a autorização cobrir expressamente acesso pago e a oferta for juridicamente validada. Uma API pública não é automaticamente uma licença comercial. Nunca importar vagas do LinkedIn via scraping.
+Habilitar a fonte somente após a revisão do direito de redistribuição. Manter `premium_allowed=false` para todas as fontes deste portal gratuito. Registros legados marcados como restritos não são exibidos; não converter sua autorização automaticamente. Uma API pública não é automaticamente uma licença comercial. Nunca importar vagas do LinkedIn via scraping.
 
 A rotina `scripts/sync_jobs.py` recupera a lista completa oficial, filtra posições explicitamente no Brasil, transmite metadados e links ao Supabase e encerra vagas ausentes **somente** após um snapshot completo. Se ocorrer uma falha, mantém os dados anteriores até sua expiração; não afirma que uma vaga foi encerrada pela empresa. Não registra descrições, credenciais ou informações de candidatos.
 
@@ -57,16 +57,9 @@ A API será consultada para educação, financeiro, tecnologia, administrativo e
 
 Documentação: https://help.jooble.org/en/support/solutions/articles/60001448238-rest-api-documentation
 
-### 3. Pagamentos Kiwify (mantidos desativados até validação)
+### 3. Mentoria opcional
 
-1. Validar com orientação jurídica local a cobrança por curadoria de vagas (não por candidatura), inclusive autorização das fontes e termos de uso. Manter anúncios públicos gratuitos. Uma alternativa é vender materiais de carreira, alertas e mentoria em vez de cobrar para se candidatar.
-2. Criar produto separado na Kiwify com preço de R$ 5,00 **uma vez**, política da oferta, suporte e checkout. Não prometer contratação, vaga exclusiva ou prazo ilimitado sem condições explícitas. O produto não é a mentoria de R$ 45.
-3. Criar API Key restrita ao escopo de consulta `sales`. Guardar account_id, client_id e client_secret **somente** nas Secrets da Edge Function do Supabase.
-4. Implantar `supabase/functions/kiwify-webhook/index.ts` (sem JWT, pois valida HMAC da Kiwify). Definir variables de ambiente da função: KIWIFY_CLIENT_ID, KIWIFY_CLIENT_SECRET, KIWIFY_ACCOUNT_ID, KIWIFY_PRODUCT_ID, KIWIFY_WEBHOOK_TOKEN (longo, aleatório), e PAYMENTS_ENABLED=false. SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY são fornecidas no ambiente Supabase. Não copiar chaves no chat/GitHub.
-5. Criar webhook da Kiwify apontando à URL da função implantada, com mesmo token e eventos compra aprovada, reembolso e chargeback.
-6. Validar a assinatura do webhook, as respostas, a consulta autenticada do pedido, o preço de 500 centavos e a moeda BRL, o produto e o e-mail. A entrega de webhook de teste tem ID fictício: nunca libera acesso. Testar com dados fictícios e, **somente após autorização**, com venda real controlada (Kiwify não tem sandbox). Validar tentativa sem login, confirmação de e-mail, compra pendente, correta, repetida, produto errado, preço errado, reembolso e chargeback. Validar RLS consultando diretamente as tabelas com chave anônima e com usuário não pagante; o acesso aos links premium deve ser negado. Testar o ciclo em ambiente separado antes de aceitar público.
-7. A função revisa o estado atual da venda na API Kiwify; grava somente e-mail, ID e estado da ordem. Reembolso/chargeback tornam a ordem revogada permanentemente. Uma nova compra válida pode liberar acesso. O RLS permite ler links premium somente quando o e-mail da conta autenticada e confirmado possui pedido pago não revogado. A aplicação nunca decide que uma compra está aprovada só porque o cliente clicou.
-8. Após confirmação do funcionamento, definir PAYMENTS_ENABLED=true na função e no Streamlit, preencher KIWIFY_CHECKOUT_URL do produto, TERMS_URL, PRIVACY_URL e SUPPORT_EMAIL. Não habilitar checkout se não houver vagas premium autorizadas; realizar monitoramento e verificar os logs de falhas e reenvios. O usuário deve usar o mesmo e-mail no checkout e na conta.
+A mentoria de carreira de R$ 45 continua separada das candidaturas. Para disponibilizar seu checkout, preencher MENTORIA_URL com a URL correspondente da Kiwify. Nenhum checkout de vagas é oferecido ou habilitado. As estruturas legadas de pagamentos e webhooks foram deixadas inativas no aplicativo; não as implantar para o catálogo gratuito.
 
 ### Links oficiais
 
@@ -80,4 +73,4 @@ Documentação: https://help.jooble.org/en/support/solutions/articles/6000144823
 
 ## Limites conhecidos
 
-O login, as Edge Functions, as RLS e as automações não estão confirmados em ambiente real até as contas serem conectadas e configuradas. O checkout nunca é exibido em modo de demonstração. As 27 vagas públicas são uma seleção inicial, concentrada em São Paulo; não são garantia de que a vaga continuará aberta. Sessão de login fica no navegador enquanto a sessão Streamlit estiver ativa; uma reconexão pode exigir novo código.
+O login, as RLS e as automações não estão confirmados em ambiente real até as contas serem conectadas e configuradas. O checkout de vagas foi removido; a mentoria permanece opcional. As 27 vagas públicas são uma seleção inicial, concentrada em São Paulo; não são garantia de que a vaga continuará aberta. Sessão de login fica no navegador enquanto a sessão Streamlit estiver ativa; uma reconexão pode exigir novo código.
