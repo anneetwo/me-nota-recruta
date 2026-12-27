@@ -11,7 +11,7 @@ from urllib.error import HTTPError, URLError
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).parent
-SETORES = ["Educação", "Financeiro", "Tecnologia", "Administrativo", "Comercial", "Saúde", "Marketing", "RH", "Terceiro setor", "Outros"]
+SETORES = ["Educação", "Financeiro", "Tecnologia", "Administrativo", "Comercial", "Saúde", "Marketing", "RH", "Terceiro setor", "Bancos", "Outros"]
 MODALIDADES = ["Remoto", "Híbrido", "Presencial", "Não informado"]
 CONTRATOS = ["Estágio", "Trainee", "Jovem aprendiz", "CLT", "Efetivo", "Docente", "Pessoa jurídica", "Tempo integral", "Meio período", "Contrato", "Temporário", "Não informado"]
 PCD = ["Também para PcD", "Exclusiva para PcD", "Não informado"]
@@ -54,6 +54,21 @@ def job_levels(cargo, contrato="", source_levels=None):
     levels = [level for level, rule in zip(NIVEIS, rules) if re.search(rule, title)]
     return levels or ["Não informado"]
 
+# Segmento independente da função: a vaga também continua no setor profissional.
+BANK_EMPLOYERS = {
+    "itau", "itau unibanco", "itau bba", "banco itau", "bradesco", "banco bradesco",
+    "santander", "santander brasil", "banco santander", "nubank", "nu bank", "c6 bank",
+    "banco c6", "banco pan", "banco bv", "bv", "banco safra", "safra", "btg pactual",
+    "banco btg pactual", "banco inter", "banco do brasil", "banco bmg", "banco daycoval",
+    "banco abc brasil", "caixa economica federal", "banrisul", "banco original",
+    "jpmorgan chase", "jpmorgan", "citibank", "hsbc", "deutsche bank"
+}
+
+def is_bank(row):
+    name = normalize(row.get("empresa")).strip()
+    name = re.sub(r"\s+(s\.?a\.?|ltda\.?|inc\.?|plc)$", "", name).strip()
+    return name in BANK_EMPLOYERS or row.get("setor") == "Bancos"
+
 def row_levels(row):
     return row.get("niveis") or job_levels(row.get("cargo"), row.get("contrato"))
 
@@ -74,20 +89,26 @@ def visible(row, now=None):
     except (KeyError, ValueError, TypeError):
         return False
 
-def public_catalog(now=None):
-    with (ROOT / "data/vagas_publicas.csv").open(encoding="utf-8", newline="") as f:
+def _read_catalog(filename, now=None):
+    with (ROOT / "data" / filename).open(encoding="utf-8", newline="") as f:
         return [dict(r, premium=False) for r in csv.DictReader(f) if visible(r, now) and https_url(r["url"])]
+
+def public_catalog(now=None):
+    return _read_catalog("vagas_publicas.csv", now)
+
+def bank_catalog(now=None):
+    return _read_catalog("vagas_bancos.csv", now)
 
 def filter_jobs(rows, search="", setor="Todos", modalidade="Todos", contrato="Todos", cidade="", pcd="Todas", nivel="Todos"):
     words = normalize(search).split()
     aliases = {"dados": "data", "data": "dados", "analista": "analyst", "analyst": "analista",
                "estagio": "intern", "intern": "estagio", "financeiro": "finance", "finance": "financeiro"}
     def matches(row):
-        haystack = normalize(" ".join([row["cargo"], row["empresa"], row["cidade"], row["setor"], row["contrato"], row["modalidade"], " ".join(row_levels(row))]))
+        haystack = normalize(" ".join([row["cargo"], row["empresa"], row["cidade"], row["setor"], row["contrato"], row["modalidade"], " ".join(row_levels(row)), "bancos" if is_bank(row) else ""]))
         return all(w in haystack or (aliases.get(w) and aliases[w] in haystack) for w in words)
     return [r for r in rows if
             (nivel == "Todos" or (nivel == FOCO_NIVEIS and any(n in NIVEIS for n in row_levels(r))) or nivel in row_levels(r)) and
-            (setor == "Todos" or r["setor"] == setor) and
+            (setor == "Todos" or (setor == "Bancos" and is_bank(r)) or r["setor"] == setor) and
             (modalidade == "Todos" or r["modalidade"] == modalidade) and
             (contrato == "Todos" or r["contrato"] == contrato) and
             normalize(cidade) in normalize(r["cidade"]) and

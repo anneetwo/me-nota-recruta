@@ -6,7 +6,7 @@ from jooble import fetch_catalog, TARGET
 from himalayas import CatalogLoader, merge_catalog
 from portal import (Supabase, ServiceError, public_catalog, filter_jobs, https_url,
                     SETORES, MODALIDADES, CONTRATOS, visible, NIVEIS, FOCO_NIVEIS,
-                    row_levels, linkedin_search_url)
+                    row_levels, linkedin_search_url, bank_catalog, is_bank)
 
 st.set_page_config(page_title="Me Nota, Recruta!", page_icon="💗", layout="wide")
 
@@ -108,7 +108,7 @@ def get_himalayas_loader(api_key, catalog_version):
 
 render_hero()
 session = auth_session()
-public = public_catalog()
+public = public_catalog() + bank_catalog()
 jooble_key = setting("JOOBLE_API_KEY")
 jooble_status = None
 if jooble_key and setting("JOOBLE_ENABLED", False) is True:
@@ -171,6 +171,20 @@ def render_catalog():
         for col, level in zip(st.columns(3), NIVEIS):
             with col:
                 st.link_button(f"LinkedIn · {level}", linkedin_search_url(level, search, setor, cidade), use_container_width=True)
+    if setor == "Bancos":
+        st.caption("Vagas em bancos de diferentes áreas. Consulte também as páginas oficiais de carreira.")
+        with st.expander("Mais vagas nos sites dos bancos"):
+            banks = {
+                "Itaú": "https://carreiras.itau.com.br/",
+                "Bradesco": "https://banco.bradesco/carreiras/",
+                "Santander": "https://www.santander.com.br/institucional/trabalhe-conosco/carreiras/",
+                "Nubank": "https://nu.com/pt/careers/location/brazil",
+                "C6 Bank": "https://job-boards.greenhouse.io/c6bank",
+                "Banco PAN": "https://www.bancopan.com.br/institucional/carreiras/",
+                "Banco BV": "https://jobs.lever.co/bv",
+            }
+            for name, bank_url in banks.items():
+                st.link_button(name, bank_url, use_container_width=True)
     filtered = filter_jobs(rows, search, setor, modalidade, contrato, cidade, pcd, nivel)
     filtered.sort(key=lambda r: (any(n in NIVEIS for n in row_levels(r)), r.get("verificada_em") or "", r["cargo"]), reverse=True)
     st.write(f"**{len(filtered)} oportunidades encontradas**")
@@ -190,7 +204,7 @@ def render_catalog():
                 st.warning("Não foi possível consultar os links do banco agora.")
         for r in subset:
             with st.container(border=True):
-                st.caption(f'{r["setor"]} • {" / ".join(row_levels(r))} • Acesso livre')
+                st.caption(f'{r["setor"]} • {"Bancos • " if is_bank(r) else ""}{" / ".join(row_levels(r))} • Acesso livre')
                 st.subheader(r["cargo"])
                 st.write(f'{r["empresa"]} · {r["cidade"]}')
                 st.caption(f'{r["modalidade"]} | {r["contrato"]}')

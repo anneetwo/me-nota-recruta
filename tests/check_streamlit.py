@@ -11,17 +11,17 @@ def run():
         at.secrets["HIMALAYAS_ENABLED"] = False
         at.run()
         assert not at.exception
-        # Três atalhos externos e as quatro vagas prioritárias.
-        assert len(at.get("link_button")) == 7
+        # Três atalhos externos e doze vagas por página.
+        assert len(at.get("link_button")) == 15
         assert at.selectbox[2].label == "Nível da vaga"
         at.selectbox[2].set_value("Júnior").run()
         assert not at.exception
-        assert any("2 oportunidades encontradas" in x.value for x in at.markdown)
+        assert any("7 oportunidades encontradas" in x.value for x in at.markdown)
         at.selectbox[2].set_value("Todos").run()
         assert len(at.get("link_button")) == 15
         at.text_input[0].set_value("dados").run()
         assert not at.exception
-        assert len(at.get("link_button")) == 6
+        assert len(at.get("link_button")) == 12
         at.selectbox[0].set_value("Terceiro setor").run()
         assert not at.exception
         assert len(at.get("link_button")) == 4
@@ -29,6 +29,11 @@ def run():
         assert all("Acesso livre" in c.value for c in at.caption if "Terceiro setor •" in c.value)
         assert not any("R$ 5,00" in x.value for x in at.markdown)
         assert any("R$ 45" in x.value for x in at.markdown)
+        at.text_input[0].set_value("").run()
+        at.selectbox[0].set_value("Bancos").run()
+        assert not at.exception
+        assert any("34 oportunidades encontradas" in x.value for x in at.markdown)
+        assert any("Bancos •" in c.value for c in at.caption)
         at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"))
         at.secrets["HIMALAYAS_ENABLED"] = False
         at.run()

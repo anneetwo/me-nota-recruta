@@ -87,3 +87,7 @@ O login, as RLS e as automações não estão confirmados em ambiente real até 
 A seleção inicial mostra oportunidades Júnior, Pleno e Sênior. A busca do Himalayas alterna os filtros oficiais Entry-level, Mid-level e Senior; as senioridades informadas pela fonte são preservadas (inclusive múltiplas). Estágios, trainees, aprendizes e vagas que não indiquem um dos níveis prioritários não entram nessa importação. A seleção nacional anterior permanece disponível em Todos, com os níveis não comprovados sinalizados como Não informado. O catálogo distingue a contagem total da seleção por filtros.
 
 Os atalhos LinkedIn abrem pesquisas no próprio LinkedIn por nível, cargo/área e localidade. Nenhum anúncio do LinkedIn é coletado, republicado ou contado no catálogo; uma integração de dados exigiria autorização apropriada do titular.
+
+#### Vagas em bancos
+
+O filtro Bancos seleciona empregadores bancários identificados sem retirar seus cargos das áreas originais (Financeiro, Tecnologia, Marketing, Administrativo e Comercial). A seleção editorial em data/vagas_bancos.csv contém links de candidaturas nos sites de carreira das próprias instituições, consultados em 27/12/2026. Vagas individuais têm validade editorial de sete dias e devem ser rechecadas; a disponibilidade pode mudar antes disso, e detalhes não confirmados ficam como Não informado. As páginas oficiais adicionais são atalhos externos, não contam como vagas.
