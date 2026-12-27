@@ -2,6 +2,7 @@ import time
 import re
 import streamlit as st
 from hero import render_hero
+from resume_models import AREAS, LEVELS, LEVEL_ADVICE, MIME, recommend, for_job, build_docx
 from collections import Counter
 from jooble import fetch_catalog
 from jobicy import fetch_catalog as fetch_jobicy_catalog
@@ -28,14 +29,6 @@ if url and key:
 privacy, terms = setting("PRIVACY_URL"), setting("TERMS_URL")
 support = setting("SUPPORT_EMAIL")
 login_ready = bool(sb and https_url(privacy) and support)
-# O link de pagamento é reservado à mentoria, nunca às vagas.
-from urllib.parse import urlparse
-def kiwify_url(value):
-    return https_url(value) and (urlparse(value).hostname == "kiwify.com.br" or
-                                 urlparse(value).hostname.endswith(".kiwify.com.br") or
-                                 urlparse(value).hostname == "kiwify.com" or
-                                 urlparse(value).hostname.endswith(".kiwify.com"))
-
 def save_session(data):
     if not data.get("access_token") or not data.get("refresh_token") or not data.get("user", {}).get("email"):
         raise ServiceError()
@@ -223,7 +216,7 @@ def render_catalog():
                 db_links = sb.links(ids)
             except ServiceError:
                 st.warning("Não foi possível consultar os links do banco agora.")
-        for r in subset:
+        for index, r in enumerate(subset):
             with st.container(border=True):
                 st.caption(f'{r["setor"]} • {"Bancos • " if is_bank(r) else ""}{" / ".join(row_levels(r))} • Acesso livre')
                 st.subheader(r["cargo"])
@@ -241,18 +234,36 @@ def render_catalog():
                     st.link_button({"Jooble":"Ver vaga no Jooble","Himalayas":"Ver vaga no Himalayas","Jobicy":"Ver vaga no Jobicy"}.get(r.get("fonte"),"Ver vaga na fonte original"), link, use_container_width=True, type="primary")
                 else:
                     st.caption("Link temporariamente indisponível.")
+                with st.expander("Modelo de currículo para esta vaga"):
+                    model = for_job(r)
+                    st.write(LEVEL_ADVICE[model["nivel"]])
+                    st.caption("Temas sugeridos: " + " · ".join(model["skills"]))
+                    st.caption("Sugestão por cargo e setor, não uma análise dos requisitos completos. Mantenha apenas experiências e competências reais.")
+                    st.download_button("Baixar currículo editável (.docx)", data=build_docx(model),
+                                       file_name="curriculo_modelo.docx", mime=MIME,
+                                       key=f"resume-{page}-{index}-{r['id']}", use_container_width=True)
+
     st.caption("As vagas podem encerrar antes do prazo. Confirme os detalhes na página de cada empresa.")
     if initial_updating and not updating:
         st.rerun()
 
 render_catalog()
 st.divider()
-st.subheader("💗 Mentoria de carreira")
-st.write("Prepare-se para sua próxima oportunidade. Mentoria por R$ 45.")
-if kiwify_url(setting("MENTORIA_URL")):
-    st.link_button("Conhecer a mentoria", setting("MENTORIA_URL"))
-else:
-    st.caption("Inscrições em breve.")
+st.subheader("💗 Modelos de currículo")
+st.write("Encontre um modelo profissional gratuito e editável para sua próxima vaga.")
+st.caption("Estrutura simples, de uma coluna, pensada para leitura humana e sistemas ATS. Complete os campos com informações verdadeiras e revise a vaga na fonte oficial.")
+c1, c2 = st.columns(2)
+with c1:
+    cv_area = st.selectbox("Área do currículo", list(AREAS), index=list(AREAS).index("Dados e IA"))
+with c2:
+    cv_level = st.selectbox("Senioridade do currículo", LEVELS)
+cv_cargo = st.text_input("Cargo desejado (opcional)", placeholder="Ex.: Analista financeiro")
+cv_model = recommend(cv_cargo or cv_area, cv_area, cv_level)
+st.write(LEVEL_ADVICE[cv_level])
+st.caption("Temas sugeridos: " + " · ".join(cv_model["skills"]))
+st.download_button("Baixar modelo em Word (.docx)", data=build_docx(cv_model),
+                   mime=MIME, file_name="curriculo_modelo.docx", key="resume-library", type="primary")
+st.caption("Os modelos são sugestões, não garantem aprovação. Não coletamos dados pessoais para gerar os arquivos.")
 if support:
     st.caption("Contato: " + support)
 if https_url(privacy):

@@ -39,7 +39,9 @@ def run():
         assert all("premium" not in b.label.lower() for b in at.button)
         assert all("Acesso livre" in c.value for c in at.caption if "Terceiro setor •" in c.value)
         assert not any("R$ 5,00" in x.value for x in at.markdown)
-        assert any("R$ 45" in x.value for x in at.markdown)
+        assert not any("R$ 45" in x.value for x in at.markdown)
+        assert any("Modelos de currículo" in x.value for x in at.subheader)
+        assert any("Baixar modelo em Word" in x.label for x in at.get("download_button"))
         at.text_input[0].set_value("").run()
         at.selectbox[0].set_value("Bancos").run()
         assert not at.exception

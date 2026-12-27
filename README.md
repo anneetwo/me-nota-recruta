@@ -1,6 +1,6 @@
 # 💗 Me Nota, Recruta!
 
-Portal de oportunidades gratuitas, sem assinatura, cobrança ou login obrigatório, e mentoria opcional de R$ 45. Identidade visual rosa e azul com o mascote original do portal.
+Portal de oportunidades gratuitas, sem assinatura, cobrança ou login obrigatório, e modelos de currículo gratuitos. Identidade visual rosa e azul com o mascote original do portal.
 
 **Aplicativo:** https://me-nota-recruta.streamlit.app
 
@@ -8,7 +8,7 @@ Portal de oportunidades gratuitas, sem assinatura, cobrança ou login obrigatór
 
 - 27 oportunidades reais iniciais (14 de terceiro setor) encontradas em páginas de carreira em 27/12/2026. São links públicos, sem bloqueio e sem copiar descrições. O portal esconde automaticamente as vagas quando vence o prazo informado ou após sete dias sem reconferência.
 - Filtros independentes, busca sem distinção de acentos, paginação, inclusão e exclusividade PcD diferenciadas.
-- Todas as vagas exibidas são gratuitas; a oferta premium de R$ 5 foi retirada. Login opcional por código enviado ao e-mail, ainda em preparação. A mentoria é um serviço separado.
+- Todas as vagas exibidas são gratuitas; a oferta premium de R$ 5 foi retirada. Login opcional por código enviado ao e-mail, ainda em preparação. Cada vaga oferece um modelo de currículo editável por cargo e senioridade.
 - Supabase, autenticação, RLS e sincronização disponíveis no código; ainda precisam ser configurados e validados de ponta a ponta. O código legado do checkout de vagas não é usado pelo portal.
 
 ## Executar localmente
@@ -63,9 +63,9 @@ Fonte pública oficial que autoriza a publicação no próprio portal, com atrib
 
 O catálogo completa a seleção nacional até a meta de cinco mil vagas com anúncios remotos elegíveis a candidatos no Brasil; vagas internacionais podem exigir outros idiomas e horários. Conserva as categorias atuais, com classificação automática sujeita a revisão. A atualização é incremental em segundo plano, no máximo uma requisição por segundo, e usa cache compartilhado no processo (12h). Vagas expiradas são removidas. Os dados não são exportados nem gravados no GitHub, não são encaminhados a outros agregadores, e cada link de candidatura leva ao Himalayas como exige a licença. As vagas seguem gratuitas sem exigir login.
 
-### 3. Mentoria opcional
+### 3. Modelos de currículo
 
-A mentoria de carreira de R$ 45 continua separada das candidaturas. Para disponibilizar seu checkout, preencher MENTORIA_URL com a URL correspondente da Kiwify. Nenhum checkout de vagas é oferecido ou habilitado. As estruturas legadas de pagamentos e webhooks foram deixadas inativas no aplicativo; não as implantar para o catálogo gratuito.
+Os modelos editáveis em Word são gratuitos, com recomendações por cargo, setor e senioridade e campos em branco para preencher com informações reais. Nenhum checkout de vagas é oferecido ou habilitado. As estruturas legadas de pagamentos e webhooks foram deixadas inativas no aplicativo; não as implantar para o catálogo gratuito.
 
 ### Links oficiais
 
@@ -79,7 +79,7 @@ A mentoria de carreira de R$ 45 continua separada das candidaturas. Para disponi
 
 ## Limites conhecidos
 
-O login, as RLS e as automações não estão confirmados em ambiente real até as contas serem conectadas e configuradas. O checkout de vagas foi removido; a mentoria permanece opcional. As 27 vagas públicas são uma seleção inicial, concentrada em São Paulo; não são garantia de que a vaga continuará aberta. Sessão de login fica no navegador enquanto a sessão Streamlit estiver ativa; uma reconexão pode exigir novo código.
+O login, as RLS e as automações não estão confirmados em ambiente real até as contas serem conectadas e configuradas. O checkout de vagas foi removido; os currículos são gratuitos. As 27 vagas públicas são uma seleção inicial, concentrada em São Paulo; não são garantia de que a vaga continuará aberta. Sessão de login fica no navegador enquanto a sessão Streamlit estiver ativa; uma reconexão pode exigir novo código.
 
 
 #### Senioridade e vagas também divulgadas no LinkedIn
