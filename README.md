@@ -6,7 +6,7 @@ Portal de oportunidades gratuitas, sem assinatura, cobrança ou login obrigatór
 
 ## Situação desta versão
 
-- 27 oportunidades reais (14 de terceiro setor) encontradas em páginas de carreira em 27/12/2026. São links públicos, sem bloqueio e sem copiar descrições. O portal esconde automaticamente as vagas quando vence o prazo informado ou após sete dias sem reconferência.
+- 27 oportunidades reais iniciais (14 de terceiro setor) encontradas em páginas de carreira em 27/12/2026. São links públicos, sem bloqueio e sem copiar descrições. O portal esconde automaticamente as vagas quando vence o prazo informado ou após sete dias sem reconferência.
 - Filtros independentes, busca sem distinção de acentos, paginação, inclusão e exclusividade PcD diferenciadas.
 - Todas as vagas exibidas são gratuitas; a oferta premium de R$ 5 foi retirada. Login opcional por código enviado ao e-mail, ainda em preparação. A mentoria é um serviço separado.
 - Supabase, autenticação, RLS e sincronização disponíveis no código; ainda precisam ser configurados e validados de ponta a ponta. O código legado do checkout de vagas não é usado pelo portal.
@@ -56,6 +56,12 @@ Solicitar uma chave brasileira em https://br.jooble.org/api/about, informando o 
 A API será consultada para educação, financeiro, tecnologia, administrativo e terceiro setor. A busca procura completar 1.000 anúncios no total, sem fabricar registros quando a API retorna menos. Os resultados têm links do Jooble, são gratuitos e deduplicados por ID e, quando há empresa identificada, cargo/empresa/localidade. A classificação do setor é automática e pode exigir revisão editorial; informações não comprovadas ficam como não informadas. São até 40 consultas por ciclo, com cache de 24 horas no processo Streamlit, abaixo das 100 consultas/dia da modalidade gratuita quando não há reinícios. Reinícios podem consumir a cota; a API recusa novas requisições após o limite. Em falhas, a seleção manual permanece disponível. A integração precisa ser testada com a chave real.
 
 Documentação: https://help.jooble.org/en/support/solutions/articles/60001448238-rest-api-documentation
+
+#### Himalayas (busca remota automática)
+
+Fonte pública oficial que autoriza a publicação no próprio portal, com atribuição e link de candidatura inalterado: https://himalayas.app/api e https://himalayas.app/terms (cláusula 113). A busca é ativada por padrão, sem chave, no servidor Streamlit. Uma chave gratuita opcional em HIMALAYAS_API_KEY aumenta a cota. Em caso de limitação ou indisponibilidade, o portal exibe somente os anúncios realmente recuperados, sem repetições ou vagas fictícias.
+
+O catálogo completa a seleção nacional até a meta de mil vagas com anúncios remotos elegíveis a candidatos no Brasil; vagas internacionais podem exigir outros idiomas e horários. Conserva as categorias atuais, com classificação automática sujeita a revisão. A atualização é incremental em segundo plano, no máximo uma requisição por segundo, e usa cache compartilhado no processo (12h). Vagas expiradas são removidas. Os dados não são exportados nem gravados no GitHub, não são encaminhados a outros agregadores, e cada link de candidatura leva ao Himalayas como exige a licença. As vagas seguem gratuitas sem exigir login.
 
 ### 3. Mentoria opcional
 

@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).parent
 SETORES = ["Educação", "Financeiro", "Tecnologia", "Administrativo", "Comercial", "Saúde", "Marketing", "RH", "Terceiro setor", "Outros"]
 MODALIDADES = ["Remoto", "Híbrido", "Presencial", "Não informado"]
-CONTRATOS = ["Estágio", "Trainee", "Jovem aprendiz", "CLT", "Efetivo", "Docente", "Pessoa jurídica", "Tempo integral", "Não informado"]
+CONTRATOS = ["Estágio", "Trainee", "Jovem aprendiz", "CLT", "Efetivo", "Docente", "Pessoa jurídica", "Tempo integral", "Meio período", "Contrato", "Temporário", "Não informado"]
 PCD = ["Também para PcD", "Exclusiva para PcD", "Não informado"]
 
 class ServiceError(Exception):

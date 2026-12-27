@@ -3,6 +3,7 @@ import re
 import streamlit as st
 from hero import render_hero
 from jooble import fetch_catalog, TARGET
+from himalayas import CatalogLoader, merge_catalog
 from portal import (Supabase, ServiceError, public_catalog, filter_jobs, https_url,
                     SETORES, MODALIDADES, CONTRATOS, visible)
 
@@ -100,6 +101,10 @@ def load_db_catalog(endpoint, publishable_key):
 def load_jooble_catalog(jooble_key, day_catalog):
     return fetch_catalog(jooble_key, target=max(0, TARGET-len(day_catalog)), existing=day_catalog)
 
+@st.cache_resource(max_entries=1)
+def get_himalayas_loader(api_key):
+    return CatalogLoader(api_key)
+
 render_hero()
 session = auth_session()
 public = public_catalog()
@@ -115,7 +120,9 @@ if sb:
     except ServiceError:
         st.warning("Banco de dados indisponível. Mostrando apenas a seleção pública de contingência.")
 # Somente vagas autorizadas para acesso público; não exponha registros legados restritos.
-rows = public + db_rows
+base_rows = public + db_rows
+himalayas = get_himalayas_loader(setting("HIMALAYAS_API_KEY")) if setting("HIMALAYAS_ENABLED", True) is True else None
+initial_state = himalayas.snapshot()[1] if himalayas else "desativado"
 nav, action = st.columns([2, 1])
 with nav:
     st.caption("Todas as vagas gratuitas • Sem login obrigatório")
@@ -132,52 +139,67 @@ with action:
             st.rerun()
     elif st.button("Entrar / Cadastrar", use_container_width=True):
         login()
-st.subheader("Encontre sua próxima vaga")
-if jooble_status == "indisponível":
-    st.caption("Fonte Jooble temporariamente indisponível. A seleção pública continua acessível.")
-search = st.text_input("Buscar vaga", placeholder="Cargo, empresa, cidade ou setor")
-a, b = st.columns(2)
-with a:
-    setor = st.selectbox("Setor", ["Todos"] + SETORES)
-    contrato = st.selectbox("Tipo de vaga", ["Todos"] + CONTRATOS)
-with b:
-    modalidade = st.selectbox("Modalidade", ["Todos"] + MODALIDADES)
-    cidade = st.text_input("Cidade / UF", placeholder="Ex.: São Paulo")
-pcd = st.radio("Oportunidades para PcD", ["Todas", "Inclusivas e exclusivas", "Exclusivas"], horizontal=True)
-filtered = filter_jobs(rows, search, setor, modalidade, contrato, cidade, pcd)
-filtered.sort(key=lambda r: (r.get("verificada_em") or "", r["cargo"]), reverse=True)
-st.write(f"**{len(filtered)} oportunidades encontradas**")
-if not filtered:
-    st.info("Não encontramos vagas com esses filtros. Experimente buscar outra área.")
-else:
-    per_page = 12
-    count = (len(filtered) + per_page - 1) // per_page
-    page = st.selectbox("Página", list(range(1, count+1)), key="page") if count > 1 else 1
-    subset = filtered[(page - 1)*per_page:page*per_page]
-    ids = [r["id"] for r in subset if "url" not in r]
-    db_links = {}
-    if sb and ids:
-        try:
-            db_links = sb.links(ids)
-        except ServiceError:
-            st.warning("Não foi possível consultar os links do banco agora.")
-    for r in subset:
-        with st.container(border=True):
-            st.caption(f'{r["setor"]} • Acesso livre')
-            st.subheader(r["cargo"])
-            st.write(f'{r["empresa"]} · {r["cidade"]}')
-            st.caption(f'{r["modalidade"]} | {r["contrato"]}')
-            if r["pcd"] != "Não informado":
-                st.markdown(f'♿ {r["pcd"]}')
-            if r.get("prazo"):
-                st.caption("Inscrições até " + r["prazo"][8:10] + "/" + r["prazo"][5:7] + "/" + r["prazo"][:4])
-            st.caption("Fonte: " + r["fonte"] + " • Consultada em " + r["verificada_em"])
-            link = r.get("url") or db_links.get(r["id"])
-            if https_url(link):
-                st.link_button("Ver vaga no Jooble" if r.get("fonte") == "Jooble" else "Ver vaga na fonte original", link, use_container_width=True, type="primary")
-            else:
-                st.caption("Link temporariamente indisponível.")
-st.caption("As vagas podem encerrar antes do prazo. Confirme os detalhes na página de cada empresa.")
+@st.fragment(run_every=5 if initial_state == "atualizando" else None)
+def render_catalog():
+    remote, state = himalayas.snapshot() if himalayas else ([], "desativado")
+    rows = merge_catalog(base_rows, remote)
+    st.subheader("Encontre sua próxima vaga")
+    if state == "atualizando":
+        st.caption(f"Atualizando vagas remotas • {len(rows)} de 1.000 oportunidades na meta.")
+    elif state in {"parcial", "indisponível"}:
+        st.caption("A fonte remota retornou menos vagas que a meta neste ciclo. Nenhum anúncio foi inventado.")
+    if himalayas:
+        st.caption("Vagas remotas para candidatos no Brasil, inclusive internacionais; confirme idioma e requisitos na fonte.")
+        st.markdown("Fonte das vagas remotas: [Himalayas](https://himalayas.app).")
+    if jooble_status == "indisponível":
+        st.caption("Fonte Jooble temporariamente indisponível. A seleção pública continua acessível.")
+    search = st.text_input("Buscar vaga", placeholder="Cargo, empresa, cidade ou setor")
+    a, b = st.columns(2)
+    with a:
+        setor = st.selectbox("Setor", ["Todos"] + SETORES)
+        contrato = st.selectbox("Tipo de vaga", ["Todos"] + CONTRATOS)
+    with b:
+        modalidade = st.selectbox("Modalidade", ["Todos"] + MODALIDADES)
+        cidade = st.text_input("Cidade / UF", placeholder="Ex.: São Paulo")
+    pcd = st.radio("Oportunidades para PcD", ["Todas", "Inclusivas e exclusivas", "Exclusivas"], horizontal=True)
+    filtered = filter_jobs(rows, search, setor, modalidade, contrato, cidade, pcd)
+    filtered.sort(key=lambda r: (r.get("verificada_em") or "", r["cargo"]), reverse=True)
+    st.write(f"**{len(filtered)} oportunidades encontradas**")
+    if not filtered:
+        st.info("Não encontramos vagas com esses filtros. Experimente buscar outra área.")
+    else:
+        per_page = 12
+        count = (len(filtered) + per_page - 1) // per_page
+        page = st.selectbox("Página", list(range(1, count+1)), key="page") if count > 1 else 1
+        subset = filtered[(page - 1)*per_page:page*per_page]
+        ids = [r["id"] for r in subset if "url" not in r]
+        db_links = {}
+        if sb and ids:
+            try:
+                db_links = sb.links(ids)
+            except ServiceError:
+                st.warning("Não foi possível consultar os links do banco agora.")
+        for r in subset:
+            with st.container(border=True):
+                st.caption(f'{r["setor"]} • Acesso livre')
+                st.subheader(r["cargo"])
+                st.write(f'{r["empresa"]} · {r["cidade"]}')
+                st.caption(f'{r["modalidade"]} | {r["contrato"]}')
+                if r["pcd"] != "Não informado":
+                    st.markdown(f'♿ {r["pcd"]}')
+                if r.get("prazo"):
+                    st.caption(("Expiração prevista na fonte: " if r.get("fonte")=="Himalayas" else "Inscrições até ") + r["prazo"][8:10] + "/" + r["prazo"][5:7] + "/" + r["prazo"][:4])
+                st.caption("Fonte: " + r["fonte"] + " • Consultada em " + r["verificada_em"])
+                link = r.get("url") or db_links.get(r["id"])
+                if https_url(link):
+                    st.link_button({"Jooble":"Ver vaga no Jooble","Himalayas":"Ver vaga no Himalayas"}.get(r.get("fonte"),"Ver vaga na fonte original"), link, use_container_width=True, type="primary")
+                else:
+                    st.caption("Link temporariamente indisponível.")
+    st.caption("As vagas podem encerrar antes do prazo. Confirme os detalhes na página de cada empresa.")
+    if initial_state == "atualizando" and state != "atualizando":
+        st.rerun()
+
+render_catalog()
 st.divider()
 st.subheader("💗 Mentoria de carreira")
 st.write("Prepare-se para sua próxima oportunidade. Mentoria por R$ 45.")

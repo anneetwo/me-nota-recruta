@@ -6,7 +6,10 @@ from streamlit.testing.v1 import AppTest
 
 def run():
     with patch("portal.today", return_value=date(2026,12,27)):
-        at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()
+        # A suíte offline valida o catálogo manual, sem consultar a API externa.
+        at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"))
+        at.secrets["HIMALAYAS_ENABLED"] = False
+        at.run()
         assert not at.exception
         assert len(at.get("link_button")) == 12
         at.text_input[0].set_value("dados").run()
@@ -19,7 +22,9 @@ def run():
         assert all("Acesso livre" in c.value for c in at.caption if "Terceiro setor •" in c.value)
         assert not any("R$ 5,00" in x.value for x in at.markdown)
         assert any("R$ 45" in x.value for x in at.markdown)
-        at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()
+        at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"))
+        at.secrets["HIMALAYAS_ENABLED"] = False
+        at.run()
         at.button[0].click().run()
         assert not at.exception
         assert any("Cadastro em preparação" in x.value for x in at.info)
