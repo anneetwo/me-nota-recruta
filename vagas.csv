@@ -1,0 +1,5 @@
+cargo,empresa,cidade,setor,modalidade,contrato,pcd,url,exemplo
+Analista de Dados,Empresa fictícia,São Paulo,Tecnologia,Híbrido,CLT,não,,sim
+Assistente Financeiro,Empresa fictícia,São Paulo,Financeiro,Presencial,CLT,não,,sim
+Estágio Administrativo,Empresa fictícia,Remoto,Administrativo,Remoto,Estágio,sim,,sim
+Professor,Escola fictícia,São Paulo,Educação,Presencial,CLT,não,,sim
