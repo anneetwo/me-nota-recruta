@@ -11,7 +11,10 @@ def run():
         assert len(at.get("link_button")) == 12
         at.text_input[0].set_value("dados").run()
         assert not at.exception
-        assert len(at.get("link_button")) == 2
+        assert len(at.get("link_button")) == 3
+        at.selectbox[0].set_value("Terceiro setor").run()
+        assert not at.exception
+        assert len(at.get("link_button")) == 1
         at.button[1].click().run()
         assert not at.exception
         assert any("Kiwify" in b.label and b.disabled for b in at.button)

@@ -6,7 +6,7 @@ Portal de oportunidades com acesso livre à seleção pública, curadoria premiu
 
 ## Situação desta versão
 
-- 13 oportunidades reais encontradas em páginas de carreira em 27/12/2026. São links públicos, sem bloqueio e sem copiar descrições. O portal esconde automaticamente as vagas quando vence o prazo informado ou após sete dias sem reconferência.
+- 27 oportunidades reais (14 de terceiro setor) encontradas em páginas de carreira em 27/12/2026. São links públicos, sem bloqueio e sem copiar descrições. O portal esconde automaticamente as vagas quando vence o prazo informado ou após sete dias sem reconferência.
 - Filtros independentes, busca sem distinção de acentos, paginação, inclusão e exclusividade PcD diferenciadas.
 - Prévia do acesso premium de R$ 5 e login por código enviado ao e-mail. **Nenhum pagamento ou coleta de e-mail será iniciado sem configuração das contas, política e contato.**
 - Supabase, autenticação, RLS, webhook verificado e sincronização disponíveis no código; ainda precisam ser configurados e validados de ponta a ponta.
@@ -72,4 +72,4 @@ Agendar a rotina via GitHub Actions (`.github/workflows/sync-jobs.yml`, 07:23 de
 
 ## Limites conhecidos
 
-O login, as Edge Functions, as RLS e as automações não estão confirmados em ambiente real até as contas serem conectadas e configuradas. O checkout nunca é exibido em modo de demonstração. As 13 vagas públicas são uma seleção inicial, concentrada em São Paulo; não são garantia de que a vaga continuará aberta. Sessão de login fica no navegador enquanto a sessão Streamlit estiver ativa; uma reconexão pode exigir novo código.
+O login, as Edge Functions, as RLS e as automações não estão confirmados em ambiente real até as contas serem conectadas e configuradas. O checkout nunca é exibido em modo de demonstração. As 27 vagas públicas são uma seleção inicial, concentrada em São Paulo; não são garantia de que a vaga continuará aberta. Sessão de login fica no navegador enquanto a sessão Streamlit estiver ativa; uma reconexão pode exigir novo código.
