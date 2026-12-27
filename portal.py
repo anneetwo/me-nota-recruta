@@ -11,7 +11,7 @@ from urllib.error import HTTPError, URLError
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).parent
-CATALOG_TARGET = 5000
+CATALOG_TARGET = 10000
 SETORES = ["Educação", "Financeiro", "Tecnologia", "Administrativo", "Comercial", "Saúde",
            "Marketing", "RH", "Terceiro setor", "Bancos", "Dados e IA", "Design e Criatividade",
            "Jurídico e Compliance", "Logística e Operações", "Engenharia", "Produto e Projetos",
