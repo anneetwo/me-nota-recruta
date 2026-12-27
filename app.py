@@ -103,7 +103,7 @@ def load_jooble_catalog(jooble_key, day_catalog):
     return fetch_catalog(jooble_key, target=max(0, TARGET-len(day_catalog)), existing=day_catalog)
 
 @st.cache_resource(max_entries=1)
-def get_himalayas_loader(api_key):
+def get_himalayas_loader(api_key, catalog_version):
     return CatalogLoader(api_key)
 
 render_hero()
@@ -122,7 +122,7 @@ if sb:
         st.warning("Banco de dados indisponível. Mostrando apenas a seleção pública de contingência.")
 # Somente vagas autorizadas para acesso público; não exponha registros legados restritos.
 base_rows = public + db_rows
-himalayas = get_himalayas_loader(setting("HIMALAYAS_API_KEY")) if setting("HIMALAYAS_ENABLED", True) is True else None
+himalayas = get_himalayas_loader(setting("HIMALAYAS_API_KEY"), "seniority-v2") if setting("HIMALAYAS_ENABLED", True) is True else None
 initial_state = himalayas.snapshot()[1] if himalayas else "desativado"
 nav, action = st.columns([2, 1])
 with nav:
