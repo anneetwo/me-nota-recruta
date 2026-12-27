@@ -106,6 +106,10 @@ def public_catalog(now=None):
 def bank_catalog(now=None):
     return _read_catalog("vagas_bancos.csv", now)
 
+def linkedin_catalog(now=None):
+    """Vagas de páginas oficiais com divulgação correspondente no LinkedIn, verificadas individualmente."""
+    return _read_catalog("vagas_linkedin.csv", now)
+
 def filter_jobs(rows, search="", setor="Todos", modalidade="Todos", contrato="Todos", cidade="", pcd="Todas", nivel="Todos"):
     words = normalize(search).split()
     aliases = {"dados": "data", "data": "dados", "analista": "analyst", "analyst": "analista",

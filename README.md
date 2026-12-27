@@ -82,11 +82,11 @@ A mentoria de carreira de R$ 45 continua separada das candidaturas. Para disponi
 O login, as RLS e as automações não estão confirmados em ambiente real até as contas serem conectadas e configuradas. O checkout de vagas foi removido; a mentoria permanece opcional. As 27 vagas públicas são uma seleção inicial, concentrada em São Paulo; não são garantia de que a vaga continuará aberta. Sessão de login fica no navegador enquanto a sessão Streamlit estiver ativa; uma reconexão pode exigir novo código.
 
 
-#### Senioridade e busca no LinkedIn
+#### Senioridade e vagas também divulgadas no LinkedIn
 
 A seleção inicial mostra oportunidades Júnior, Pleno e Sênior. A busca do Himalayas combina os filtros oficiais Entry-level, Mid-level e Senior e intercala consultas temáticas para diversificar os anúncios; as senioridades informadas pela fonte são preservadas (inclusive múltiplas). Estágios, trainees, aprendizes e vagas que não indiquem um dos níveis prioritários não entram nessa importação. A seleção nacional anterior permanece disponível em Todos, com os níveis não comprovados sinalizados como Não informado. O catálogo distingue a contagem total da seleção por filtros.
 
-Os atalhos LinkedIn abrem pesquisas no próprio LinkedIn por nível, cargo/área e localidade. Nenhum anúncio do LinkedIn é coletado, republicado ou contado no catálogo; uma integração de dados exigiria autorização apropriada do titular.
+O filtro “Somente vagas também divulgadas no LinkedIn” exibe anúncios individuais identificados nas páginas de carreira das empresas e com divulgação correspondente no LinkedIn, sem reproduzir os textos ou coletar dados do LinkedIn. A fonte dos dados e o link de candidatura são sempre a página original da empresa. Em 27/12/2026, foram identificadas 16 vagas: nove novas em data/vagas_linkedin.csv e sete anteriormente cadastradas, sinalizadas pela coluna tambem_linkedin. A seleção é editorial e expira após sete dias sem nova verificação. Uma importação automatizada do LinkedIn exigiria autorização apropriada; não existe integração com o LinkedIn.
 
 #### Vagas em bancos
 

@@ -8,7 +8,7 @@ from jobicy import fetch_catalog as fetch_jobicy_catalog
 from himalayas import CatalogLoader, merge_catalog
 from portal import (Supabase, ServiceError, public_catalog, filter_jobs, https_url,
                     SETORES, MODALIDADES, CONTRATOS, visible, NIVEIS, FOCO_NIVEIS,
-                    row_levels, linkedin_search_url, bank_catalog, is_bank, CATALOG_TARGET)
+                    row_levels, linkedin_catalog, bank_catalog, is_bank, CATALOG_TARGET)
 
 st.set_page_config(page_title="Me Nota, Recruta!", page_icon="💗", layout="wide")
 
@@ -114,7 +114,7 @@ def get_jobicy_loader(catalog_version):
 
 render_hero()
 session = auth_session()
-public = public_catalog() + bank_catalog()
+public = linkedin_catalog() + public_catalog() + bank_catalog()
 jooble_key = setting("JOOBLE_API_KEY")
 jooble_status = None
 if jooble_key and setting("JOOBLE_ENABLED", False) is True:
@@ -187,12 +187,9 @@ def render_catalog():
         modalidade = st.selectbox("Modalidade", ["Todos"] + MODALIDADES)
         cidade = st.text_input("Cidade / UF", placeholder="Ex.: São Paulo")
     pcd = st.radio("Oportunidades para PcD", ["Todas", "Inclusivas e exclusivas", "Exclusivas"], horizontal=True)
-    # O LinkedIn abre sua própria busca; não copia anúncios nem entra na contagem.
-    with st.expander("Mais vagas no LinkedIn", expanded=True):
-        st.caption("Busque diretamente no LinkedIn, por senioridade e área. Esses resultados externos não entram no total do portal.")
-        for col, level in zip(st.columns(3), NIVEIS):
-            with col:
-                st.link_button(f"LinkedIn · {level}", linkedin_search_url(level, search, setor, cidade), use_container_width=True)
+    linkedin_only = st.checkbox("Somente vagas também divulgadas no LinkedIn")
+    if linkedin_only:
+        st.caption("Vagas individuais conferidas nas páginas oficiais das empresas. A candidatura é feita na fonte original.")
     if setor == "Bancos":
         st.caption("Vagas em bancos de diferentes áreas. Consulte também as páginas oficiais de carreira.")
         with st.expander("Mais vagas nos sites dos bancos"):
@@ -208,7 +205,9 @@ def render_catalog():
             for name, bank_url in banks.items():
                 st.link_button(name, bank_url, use_container_width=True)
     filtered = filter_jobs(rows, search, setor, modalidade, contrato, cidade, pcd, nivel)
-    filtered.sort(key=lambda r: (any(n in NIVEIS for n in row_levels(r)), r.get("verificada_em") or "", r["cargo"]), reverse=True)
+    if linkedin_only:
+        filtered = [r for r in filtered if r.get("tambem_linkedin") == "sim"]
+    filtered.sort(key=lambda r: (r.get("tambem_linkedin") == "sim", any(n in NIVEIS for n in row_levels(r)), r.get("verificada_em") or "", r["cargo"]), reverse=True)
     st.write(f"**{len(filtered)} oportunidades encontradas**")
     if not filtered:
         st.info("Não encontramos vagas com esses filtros. Experimente buscar outra área.")
@@ -234,6 +233,8 @@ def render_catalog():
                     st.markdown(f'♿ {r["pcd"]}')
                 if r.get("prazo"):
                     st.caption(("Expiração prevista na fonte: " if r.get("fonte") in {"Himalayas","Jobicy"} else "Inscrições até ") + r["prazo"][8:10] + "/" + r["prazo"][5:7] + "/" + r["prazo"][:4])
+                if r.get("tambem_linkedin") == "sim":
+                    st.caption("Também divulgada no LinkedIn")
                 st.caption("Fonte: " + r["fonte"] + " • Consultada em " + r["verificada_em"])
                 link = r.get("url") or db_links.get(r["id"])
                 if https_url(link):

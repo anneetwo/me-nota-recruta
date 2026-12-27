@@ -1,6 +1,6 @@
 import unittest
 from datetime import date
-from portal import public_catalog, filter_jobs, visible, https_url, FOCO_NIVEIS, job_levels, linkedin_search_url, bank_catalog, is_bank
+from portal import public_catalog, filter_jobs, visible, https_url, FOCO_NIVEIS, job_levels, linkedin_search_url, bank_catalog, linkedin_catalog, is_bank
 from urllib.parse import urlparse, parse_qs
 from scripts.sync_jobs import parse_jobs
 
@@ -47,6 +47,16 @@ class PortalTest(unittest.TestCase):
         self.assertTrue(filter_jobs(banks,setor="Tecnologia"))
         self.assertFalse(is_bank({"empresa":"Banco de Talentos"}))
         self.assertEqual(bank_catalog(date(2027,1,4)),[])
+    def test_linkedin_editorial(self):
+        new = linkedin_catalog(date(2026,12,27))
+        self.assertEqual(len(new),9)
+        rows = new + self.rows + bank_catalog(date(2026,12,27))
+        selected = [r for r in rows if r.get("tambem_linkedin") == "sim"]
+        self.assertEqual(len(selected),16)
+        self.assertEqual(len({r["id"] for r in selected}),16)
+        self.assertEqual(len(filter_jobs(selected,nivel=FOCO_NIVEIS)),16)
+        self.assertTrue(all(not r["premium"] and "linkedin.com" not in r["url"] and r["fonte"].startswith("Carreiras ") for r in selected))
+        self.assertEqual(linkedin_catalog(date(2027,1,4)),[])
     def test_linkedin_link(self):
         p = urlparse(linkedin_search_url("Pleno", "Analista", "Financeiro", "São Paulo"))
         self.assertEqual(p.hostname, "www.linkedin.com")

@@ -3,6 +3,7 @@ from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 from streamlit.testing.v1 import AppTest
+from portal import public_catalog, bank_catalog, linkedin_catalog, filter_jobs, FOCO_NIVEIS
 
 def run():
     with patch("portal.today", return_value=date(2026,12,27)):
@@ -15,20 +16,26 @@ def run():
         assert "Dados e IA" in at.selectbox[0].options
         assert "Jurídico e Compliance" in at.selectbox[0].options
         assert any("Vagas disponíveis por setor" == x.label for x in at.expander)
-        # Três atalhos externos e doze vagas por página.
-        assert len(at.get("link_button")) == 15
+        rows = public_catalog() + bank_catalog() + linkedin_catalog()
+        assert len(at.get("link_button")) == 12
+        assert not any("LinkedIn ·" in x.label for x in at.get("link_button"))
+        at.checkbox[0].set_value(True).run()
+        assert not at.exception
+        assert any("16 oportunidades encontradas" in x.value for x in at.markdown)
+        assert sum("Também divulgada no LinkedIn" == c.value for c in at.caption) == 12
+        at.checkbox[0].set_value(False).run()
         assert at.selectbox[2].label == "Nível da vaga"
         at.selectbox[2].set_value("Júnior").run()
         assert not at.exception
-        assert any("7 oportunidades encontradas" in x.value for x in at.markdown)
+        assert any(f"{len(filter_jobs(rows,nivel='Júnior'))} oportunidades encontradas" in x.value for x in at.markdown)
         at.selectbox[2].set_value("Todos").run()
-        assert len(at.get("link_button")) == 15
+        assert len(at.get("link_button")) == 12
         at.text_input[0].set_value("dados").run()
         assert not at.exception
-        assert len(at.get("link_button")) == 12
+        assert len(at.get("link_button")) == min(12,len(filter_jobs(rows,search="dados")))
         at.selectbox[0].set_value("Terceiro setor").run()
         assert not at.exception
-        assert len(at.get("link_button")) == 4
+        assert len(at.get("link_button")) == len(filter_jobs(rows,search="dados",setor="Terceiro setor"))
         assert all("premium" not in b.label.lower() for b in at.button)
         assert all("Acesso livre" in c.value for c in at.caption if "Terceiro setor •" in c.value)
         assert not any("R$ 5,00" in x.value for x in at.markdown)
