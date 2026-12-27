@@ -47,11 +47,11 @@ def parse_jobs(jobs):
 def main():
     url, key = os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_SERVICE_ROLE_KEY")
     if not url or not key:
-        print("Sem credenciais: atualização não executada."); return 0
+        print("Sem credenciais: atualização não executada."); return 1
     sb = Supabase(url,key)
-    sources = sb.call("/rest/v1/job_sources",params={"select":"id,board_token","enabled":"eq.true","limit":1000}) or []
+    sources = sb.call("/rest/v1/job_sources",params={"select":"id,board_token","enabled":"eq.true","source_kind":"eq.greenhouse","limit":1000}) or []
     if not sources:
-        print("Nenhuma fonte autorizada e habilitada."); return 0
+        print("Nenhuma fonte Greenhouse autorizada e habilitada."); return 1
     failed = 0
     for source in sources:
         try:
