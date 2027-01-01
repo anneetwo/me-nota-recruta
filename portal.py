@@ -1,5 +1,6 @@
 """Regras de catálogo e cliente Supabase sem persistir credenciais no disco."""
 import csv
+import logging
 import json
 import re
 import unicodedata
@@ -35,6 +36,8 @@ def today():
     return datetime.now(ZoneInfo("America/Sao_Paulo")).date()
 
 def https_url(value):
+    if not isinstance(value, str):
+        return False
     try:
         p = urlparse(value or "")
         return p.scheme == "https" and bool(p.hostname) and not p.username and not p.password
@@ -97,8 +100,12 @@ def visible(row, now=None):
         return False
 
 def _read_catalog(filename, now=None):
-    with (ROOT / "data" / filename).open(encoding="utf-8", newline="") as f:
-        return [dict(r, premium=False) for r in csv.DictReader(f) if visible(r, now) and https_url(r["url"])]
+    try:
+        with (ROOT / "data" / filename).open(encoding="utf-8", newline="") as f:
+            return [dict(r, premium=False) for r in csv.DictReader(f) if visible(r, now) and https_url(r.get("url"))]
+    except (OSError, UnicodeError, csv.Error):
+        logging.getLogger(__name__).warning("Catálogo editorial indisponível: %s", filename)
+        return []
 
 def public_catalog(now=None):
     return _read_catalog("vagas_publicas.csv", now)
@@ -109,6 +116,19 @@ def bank_catalog(now=None):
 def linkedin_catalog(now=None):
     """Vagas de páginas oficiais com divulgação correspondente no LinkedIn, verificadas individualmente."""
     return _read_catalog("vagas_linkedin.csv", now)
+
+def combine_editorial_and_db(public, db_rows):
+    """Evita duplicar o mesmo anúncio editorial no CSV e no banco."""
+    local = {row["id"]: row for row in public}
+    selected = []
+    for row in db_rows:
+        external = row.get("external_id")
+        if row.get("source_id") == "editorial" and external in local:
+            # Metadados do banco são autoritativos; mantenha o link no banco.
+            del local[external]
+        selected.append(row)
+    return list(local.values()) + selected
+
 
 def filter_jobs(rows, search="", setor="Todos", modalidade="Todos", contrato="Todos", cidade="", pcd="Todas", nivel="Todos"):
     words = normalize(search).split()
@@ -171,9 +191,11 @@ class Supabase:
         out = []
         for offset in range(0, 50000, 500):
             page = self.call("/rest/v1/jobs", params={
-                "select": "id,cargo,empresa,cidade,setor,modalidade,contrato,pcd,premium,verificada_em,prazo,fonte",
+                "select": "id,source_id,external_id,cargo,empresa,cidade,setor,modalidade,contrato,pcd,premium,verificada_em,prazo,fonte,tambem_linkedin",
                 "order": "id.asc", "limit": 500, "offset": offset,
             }) or []
+            if not isinstance(page, list) or any(not isinstance(row, dict) for row in page):
+                raise ServiceError()
             out.extend(page)
             if len(page) < 500:
                 break
@@ -192,3 +214,4 @@ class Supabase:
             "select": "job_id,url", "job_id": "in.(" + ",".join(keys) + ")"
         }) or []
         return {r["job_id"]: r["url"] for r in rows if https_url(r["url"])}
+

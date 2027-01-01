@@ -47,21 +47,28 @@ def parse_jobs(jobs):
 def main():
     url, key = os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_SERVICE_ROLE_KEY")
     if not url or not key:
-        print("Sem credenciais: atualização não executada."); return 1
-    sb = Supabase(url,key)
-    sources = sb.call("/rest/v1/job_sources",params={"select":"id,board_token","enabled":"eq.true","source_kind":"eq.greenhouse","limit":1000}) or []
+        print("::error::Configure SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY em Actions secrets. Nenhuma vaga foi alterada."); return 1
+    try:
+        sb = Supabase(url,key)
+        sources = sb.call("/rest/v1/job_sources",params={"select":"id,board_token","enabled":"eq.true","source_kind":"eq.greenhouse","limit":1000}) or []
+        if not isinstance(sources, list):
+            raise ValueError("Resposta inválida")
+    except (ServiceError, ValueError) as exc:
+        print(f"::error::Não foi possível consultar as fontes autorizadas (HTTP {getattr(exc, 'status', 0)}). Nenhuma vaga foi alterada.")
+        return 1
     if not sources:
-        print("Nenhuma fonte Greenhouse autorizada e habilitada."); return 1
+        print("::warning::Nenhuma fonte Greenhouse autorizada e habilitada. Nenhuma atualização foi feita."); return 1
     failed = 0
     for source in sources:
         try:
             rows = parse_jobs(fetch_snapshot(source["board_token"]))
             count = sb.call("/rest/v1/rpc/sync_job_source","POST",{"p_source":source["id"],"p_rows":rows})
             print(f"Fonte {source['id']}: {count} registros.")
-        except Exception:
-            print(f"Fonte {source['id']}: falha; snapshot anterior preservado.")
+        except Exception as exc:
+            print(f"::error::Falha na fonte (tipo {type(exc).__name__}, HTTP {getattr(exc, 'status', 0)}); snapshot anterior preservado.")
             failed += 1
     return int(bool(failed))
 
 if __name__ == "__main__":
     sys.exit(main())
+

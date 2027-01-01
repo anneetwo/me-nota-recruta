@@ -9,7 +9,7 @@ from jobicy import fetch_catalog as fetch_jobicy_catalog
 from himalayas import CatalogLoader, merge_catalog
 from portal import (Supabase, ServiceError, public_catalog, filter_jobs, https_url,
                     SETORES, MODALIDADES, CONTRATOS, visible, NIVEIS, FOCO_NIVEIS,
-                    row_levels, linkedin_catalog, bank_catalog, is_bank, CATALOG_TARGET)
+                    row_levels, linkedin_catalog, bank_catalog, is_bank, CATALOG_TARGET, combine_editorial_and_db)
 
 st.set_page_config(page_title="Me Nota, Recruta!", page_icon="💗", layout="wide")
 
@@ -30,11 +30,15 @@ privacy, terms = setting("PRIVACY_URL"), setting("TERMS_URL")
 support = setting("SUPPORT_EMAIL")
 login_ready = bool(sb and https_url(privacy) and support)
 def save_session(data):
-    if not data.get("access_token") or not data.get("refresh_token") or not data.get("user", {}).get("email"):
+    if not isinstance(data, dict) or not isinstance(data.get("user"), dict) or not data.get("access_token") or not data.get("refresh_token") or not data["user"].get("email"):
         raise ServiceError()
+    try:
+        expires = time.time() + int(data.get("expires_in", 3600))
+    except (ValueError, TypeError, OverflowError):
+        raise ServiceError() from None
     st.session_state.auth = {
         "access": data["access_token"], "refresh": data["refresh_token"],
-        "email": data["user"]["email"], "expires": time.time() + int(data.get("expires_in", 3600)),
+        "email": data["user"]["email"], "expires": expires,
     }
 def auth_session():
     session = st.session_state.get("auth")
@@ -60,7 +64,7 @@ def login():
     with st.form("email_form", clear_on_submit=False):
         email = st.text_input("E-mail", value=previous, max_chars=254).strip().lower()
         accept = st.checkbox("Li a política de privacidade.")
-        send = st.form_submit_button("Enviar código", type="primary", use_container_width=True)
+        send = st.form_submit_button("Enviar código", type="primary", width="stretch")
     if send:
         if not accept or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
             st.warning("Informe um e-mail válido e confirme a leitura da política.")
@@ -78,7 +82,7 @@ def login():
         with st.form("verify_form", clear_on_submit=True):
             st.caption(f"Código enviado para {st.session_state.otp_email}")
             code = st.text_input("Código de acesso", max_chars=10, type="password")
-            verify = st.form_submit_button("Entrar", type="primary", use_container_width=True)
+            verify = st.form_submit_button("Entrar", type="primary", width="stretch")
         if verify:
             try:
                 if not code.strip().isdigit():
@@ -105,6 +109,14 @@ def get_himalayas_loader(api_key, catalog_version):
 def get_jobicy_loader(catalog_version):
     return CatalogLoader(fetcher=fetch_jobicy_catalog)
 
+@st.cache_data(ttl=300, max_entries=256, show_spinner=False)
+def load_db_links(endpoint, publishable_key, ids):
+    return Supabase(endpoint, publishable_key).links(ids)
+
+@st.cache_data(max_entries=128, show_spinner=False)
+def cached_docx(model):
+    return build_docx(model)
+
 render_hero()
 session = auth_session()
 public = linkedin_catalog() + public_catalog() + bank_catalog()
@@ -120,9 +132,9 @@ if sb:
     except ServiceError:
         st.warning("Banco de dados indisponível. Mostrando apenas a seleção pública de contingência.")
 # Somente vagas autorizadas para acesso público; não exponha registros legados restritos.
-base_rows = public + db_rows
-himalayas = get_himalayas_loader(setting("HIMALAYAS_API_KEY"), "catalog-5000-v3") if setting("HIMALAYAS_ENABLED", True) is True else None
-jobicy = get_jobicy_loader("catalog-5000-v3") if setting("JOBICY_ENABLED", True) is True else None
+base_rows = combine_editorial_and_db(public, db_rows)
+himalayas = get_himalayas_loader(setting("HIMALAYAS_API_KEY"), "catalog-10000-v4") if setting("HIMALAYAS_ENABLED", True) is True else None
+jobicy = get_jobicy_loader("catalog-10000-v4") if setting("JOBICY_ENABLED", True) is True else None
 sources = [loader for loader in (himalayas, jobicy) if loader is not None]
 initial_updating = any(state == "atualizando" for _, state in [loader.snapshot() for loader in sources])
 nav, action = st.columns([2, 1])
@@ -132,14 +144,14 @@ with nav:
         st.write("💗 Você está conectado.")
 with action:
     if session:
-        if st.button("Sair", use_container_width=True):
+        if st.button("Sair", width="stretch"):
             try:
                 sb.logout(session["access"])
             except ServiceError:
                 pass
             st.session_state.pop("auth", None)
             st.rerun()
-    elif st.button("Entrar / Cadastrar", use_container_width=True):
+    elif st.button("Entrar / Cadastrar", width="stretch"):
         login()
 @st.fragment(run_every=5 if initial_updating else None)
 def render_catalog():
@@ -154,6 +166,8 @@ def render_catalog():
     if updating:
         st.caption(f"Atualizando vagas remotas • {len(rows):,} de {CATALOG_TARGET:,} oportunidades na meta.".replace(",", "."))
         st.progress(min(1.0, len(rows)/CATALOG_TARGET))
+    elif "indisponível" in states:
+        st.caption("Uma fonte remota está temporariamente indisponível. As demais vagas continuam acessíveis.")
     elif sources and len(rows) < CATALOG_TARGET:
         st.caption("As fontes retornaram menos vagas válidas que a meta neste ciclo. O total exibe apenas anúncios realmente recuperados.")
     if sources:
@@ -166,7 +180,7 @@ def render_catalog():
         st.markdown("Fontes das vagas remotas: " + " • ".join(links) + ".")
     with st.expander("Vagas disponíveis por setor"):
         st.dataframe([{"Setor": area, "Vagas": sector_counts[area]} for area in SETORES if sector_counts[area]],
-                     hide_index=True, use_container_width=True)
+                     hide_index=True, width="stretch")
         st.caption(f"Bancos: {sum(is_bank(row) for row in rows)} vagas já incluídas nos setores acima.")
     if jooble_status == "indisponível":
         st.caption("Fonte Jooble temporariamente indisponível. A seleção pública continua acessível.")
@@ -196,7 +210,7 @@ def render_catalog():
                 "Banco BV": "https://jobs.lever.co/bv",
             }
             for name, bank_url in banks.items():
-                st.link_button(name, bank_url, use_container_width=True)
+                st.link_button(name, bank_url, width="stretch")
     filtered = filter_jobs(rows, search, setor, modalidade, contrato, cidade, pcd, nivel)
     if linkedin_only:
         filtered = [r for r in filtered if r.get("tambem_linkedin") == "sim"]
@@ -213,7 +227,7 @@ def render_catalog():
         db_links = {}
         if sb and ids:
             try:
-                db_links = sb.links(ids)
+                db_links = load_db_links(url, key, tuple(ids))
             except ServiceError:
                 st.warning("Não foi possível consultar os links do banco agora.")
         for index, r in enumerate(subset):
@@ -231,7 +245,7 @@ def render_catalog():
                 st.caption("Fonte: " + r["fonte"] + " • Consultada em " + r["verificada_em"])
                 link = r.get("url") or db_links.get(r["id"])
                 if https_url(link):
-                    st.link_button({"Jooble":"Ver vaga no Jooble","Himalayas":"Ver vaga no Himalayas","Jobicy":"Ver vaga no Jobicy"}.get(r.get("fonte"),"Ver vaga na fonte original"), link, use_container_width=True, type="primary")
+                    st.link_button({"Jooble":"Ver vaga no Jooble","Himalayas":"Ver vaga no Himalayas","Jobicy":"Ver vaga no Jobicy"}.get(r.get("fonte"),"Ver vaga na fonte original"), link, width="stretch", type="primary")
                 else:
                     st.caption("Link temporariamente indisponível.")
                 with st.expander("Modelo de currículo para esta vaga"):
@@ -239,9 +253,9 @@ def render_catalog():
                     st.write(LEVEL_ADVICE[model["nivel"]])
                     st.caption("Temas sugeridos: " + " · ".join(model["skills"]))
                     st.caption("Sugestão por cargo e setor, não uma análise dos requisitos completos. Mantenha apenas experiências e competências reais.")
-                    st.download_button("Baixar currículo editável (.docx)", data=build_docx(model),
+                    st.download_button("Baixar currículo editável (.docx)", data=cached_docx(model),
                                        file_name="curriculo_modelo.docx", mime=MIME,
-                                       key=f"resume-{page}-{index}-{r['id']}", use_container_width=True)
+                                       key=f"resume-{page}-{index}-{r['id']}", width="stretch")
 
     st.caption("As vagas podem encerrar antes do prazo. Confirme os detalhes na página de cada empresa.")
     if initial_updating and not updating:
@@ -261,7 +275,7 @@ cv_cargo = st.text_input("Cargo desejado (opcional)", placeholder="Ex.: Analista
 cv_model = recommend(cv_cargo or cv_area, cv_area, cv_level)
 st.write(LEVEL_ADVICE[cv_level])
 st.caption("Temas sugeridos: " + " · ".join(cv_model["skills"]))
-st.download_button("Baixar modelo em Word (.docx)", data=build_docx(cv_model),
+st.download_button("Baixar modelo em Word (.docx)", data=cached_docx(cv_model),
                    mime=MIME, file_name="curriculo_modelo.docx", key="resume-library", type="primary")
 st.caption("Os modelos são sugestões, não garantem aprovação. Não coletamos dados pessoais para gerar os arquivos.")
 if support:
@@ -270,3 +284,4 @@ if https_url(privacy):
     st.markdown(f"[Privacidade]({privacy})")
 if https_url(terms):
     st.markdown(f"[Termos]({terms})")
+

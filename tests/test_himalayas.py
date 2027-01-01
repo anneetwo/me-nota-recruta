@@ -33,7 +33,7 @@ class HimalayasTests(unittest.TestCase):
             self.assertEqual(level, COMBINED_LEVELS)
             offset=100000*(SECTOR_QUERIES.index(query)+1) if query else 0
             return [example(i+offset, seniority=[LEVEL_QUERIES[i%3]]) for i in range((page-1)*20,page*20)]
-        rows,status=fetch_catalog(fetch=mock,pause=lambda n:None,now=lambda:NOW)
+        rows,status=fetch_catalog(fetch=mock,target=5000,pause=lambda n:None,now=lambda:NOW)
         self.assertEqual(len(rows),5000)
         self.assertEqual(status,"pronto")
         self.assertEqual({r["niveis"][0] for r in rows},{"Júnior","Pleno","Sênior"})
@@ -66,3 +66,4 @@ class HimalayasTests(unittest.TestCase):
             self.assertEqual(clean(example(title=role), NOW)["setor"], setor)
     def test_multiple_levels(self):
         self.assertEqual(clean(example(seniority=["Mid-level","Senior"]),NOW)["niveis"],["Pleno","Sênior"])
+

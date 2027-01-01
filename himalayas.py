@@ -57,8 +57,10 @@ RULES = [
 ]
 
 def classify(job):
-    categories = job.get("categories") or []
-    parents = job.get("parentCategories") or []
+    categories = job.get("categories")
+    parents = job.get("parentCategories")
+    categories = categories if isinstance(categories, list) else []
+    parents = parents if isinstance(parents, list) else []
     # Prefer an explicit job title, then source categories.
     title = normalize(job.get("title"))
     for value in (title, normalize(" ".join(str(x) for x in categories+parents))):
@@ -217,7 +219,11 @@ class CatalogLoader:
             # Falhas externas não interrompem o app nem revelam a chave.
             rows, state = self.rows.copy(), "indisponível"
         with self.lock:
-            self.rows, self.state = rows.copy(), state
+            # Falhas parciais não apagam o último catálogo válido. A validade
+            # de cada anúncio continua sendo aplicada em snapshot().
+            self.rows = (rows.copy() if state == "pronto" else
+                         merge_catalog(rows, self.previous))
+            self.state = state
             self.previous = []
 
     def snapshot(self):
@@ -260,3 +266,4 @@ def merge_catalog(base, imported, target=TARGET):
             urls.add(link)
         keys.add(k)
     return out
+
