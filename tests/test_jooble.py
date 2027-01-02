@@ -24,15 +24,21 @@ class JoobleTest(unittest.TestCase):
         self.assertEqual(len(calls), 3)
         self.assertEqual(status, "parcial")
 
-    def test_goal_1000_with_sufficient_unique_results(self):
+    def test_goal_2000_with_sufficient_unique_results(self):
         calls = []
         def mock(*_):
             calls.append(1)
             return [job(len(calls)*100+i, company=f"Empresa {len(calls)*100+i}") for i in range(50)]
         rows, status = fetch_catalog("mock", fetch=mock)
-        self.assertEqual(len(rows), 1000)
-        self.assertEqual(len(calls), 20)
+        self.assertEqual(len(rows), 2000)
+        self.assertEqual(len(calls), 40)
         self.assertEqual(status, "ok")
+
+    def test_diverse_sectors(self):
+        for title, expected in (("Enfermeira", "Saúde"), ("Analista de logística", "Logística e Operações"),
+                                ("Operador de produção", "Indústria"), ("Corretor de imóveis", "Imobiliário"),
+                                ("Analista de dados", "Dados e IA"), ("Advogado", "Jurídico e Compliance")):
+            self.assertEqual(clean(job(title=title), date(2026,12,27))["setor"], expected)
 
     def test_no_key_no_requests(self):
         self.assertEqual(fetch_catalog("", fetch=lambda *_: self.fail()), ([], "ok"))

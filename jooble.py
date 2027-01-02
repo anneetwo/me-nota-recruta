@@ -11,22 +11,63 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 from portal import today, normalize, https_url
 
+# Termos pesquisados por área; a classificação depende do anúncio, não da busca.
 QUERIES = (
-    ("Terceiro setor", "ONG, terceiro setor, projetos sociais, captação de recursos, organização sem fins lucrativos"),
+    ("Terceiro setor", "ONG, terceiro setor, projetos sociais, captação de recursos"),
     ("Educação", "professor, pedagogo, educador, coordenador pedagógico"),
+    ("Saúde", "enfermeiro, técnico enfermagem, médico, farmacêutico, fisioterapeuta"),
+    ("Indústria", "operador de produção, indústria, manutenção industrial"),
+    ("Turismo e Hotelaria", "hotel, turismo, recepcionista hotel"),
+    ("Energia e Sustentabilidade", "energia renovável, sustentabilidade, meio ambiente"),
+    ("Pesquisa e Ciência", "pesquisador, cientista, laboratório"),
+    ("Imobiliário", "corretor de imóveis, imobiliário"),
+    ("Seguros", "seguros, corretor de seguros, sinistros"),
+    ("Jurídico e Compliance", "advogado, jurídico, compliance"),
+    ("RH", "recursos humanos, recrutamento, departamento pessoal"),
+    ("Logística e Operações", "logística, almoxarife, estoque, operações"),
+    ("Engenharia", "engenheiro civil, engenheiro mecânico, engenheiro elétrico"),
+    ("Design e Criatividade", "designer, design gráfico, UX"),
+    ("Comunicação e Conteúdo", "jornalista, redator, comunicação, conteúdo"),
+    ("Produto e Projetos", "product manager, analista de projetos, product owner"),
+    ("Atendimento ao Cliente", "atendimento ao cliente, suporte ao cliente"),
+    ("Varejo e E-commerce", "varejo, e-commerce, operador de loja, caixa"),
+    ("Comercial", "vendedor, consultor comercial, executivo de vendas"),
+    ("Marketing", "marketing, publicidade, mídia paga"),
     ("Financeiro", "financeiro, contábil, controladoria, tesouraria"),
-    ("Tecnologia", "desenvolvedor, analista de dados, engenheiro de software, analista de sistemas"),
+    ("Bancos", "bancário, gerente de agência, agente bancário"),
+    ("Dados e IA", "analista de dados, cientista de dados, engenheiro de dados"),
+    ("Tecnologia", "desenvolvedor, engenheiro de software, analista de sistemas"),
     ("Administrativo", "assistente administrativo, auxiliar administrativo, analista administrativo"),
 )
 PAGE_SIZE = 50
 MAX_REQUESTS = 40
-TARGET = 1000
+TARGET = PAGE_SIZE * MAX_REQUESTS
 NONPROFIT = re.compile(r"\b(ong|terceiro setor|organizacao da sociedade civil|sem fins lucrativos|entidade filantropica)\b")
 KNOWN_NONPROFIT = re.compile(r"\b(ciee|aacd|instituto inhotim|instituto promover|iphac|instituto eurofarma)\b")
 TITLE_RULES = (
-    ("Educação", r"\b(professor[a]?|pedagog\w*|educador[a]?|docente|coordenador[a]? pedagog\w*)\b"),
+    ("Educação", r"\b(professor[a]?|pedagog\w*|educador[a]?|docente)\b"),
+    ("Saúde", r"\b(enfermeir\w*|enfermagem|medic[oa]|farmaceutic\w*|fisioterapeut\w*|dentista|nutricionista)\b"),
+    ("Dados e IA", r"\b(dados|data analyst|data scientist|data engineer|machine learning|inteligencia artificial)\b"),
+    ("Tecnologia", r"\b(desenvolvedor\w*|developer|software|sistemas|programador\w*|tecnologia)\b"),
+    ("Energia e Sustentabilidade", r"\b(energia renovavel|sustentabilidade|meio ambiente|ambiental)\b"),
+    ("Pesquisa e Ciência", r"\b(pesquisador\w*|cientista|researcher|laboratorio)\b"),
+    ("Jurídico e Compliance", r"\b(advogad\w*|juridic\w*|compliance|paralegal)\b"),
+    ("Seguros", r"\b(seguros?|sinistros|atuari\w*)\b"),
+    ("Bancos", r"\b(bancari\w*|gerente de agencia|agente bancario)\b"),
+    ("RH", r"\b(recursos humanos|recrutamento|recrutador\w*|rh|departamento pessoal)\b"),
     ("Financeiro", r"\b(financeir\w*|contab\w*|controladoria|tesouraria|finance|accountant|fp&a)\b"),
-    ("Tecnologia", r"\b(desenvolvedor\w*|developer|software|dados|data analyst|data engineer|sistemas|programador\w*|tecnologia)\b"),
+    ("Turismo e Hotelaria", r"\b(hotel\w*|turismo|camareir\w*|guia turistico)\b"),
+    ("Imobiliário", r"\b(imobiliari\w*|corretor de imoveis)\b"),
+    ("Design e Criatividade", r"\b(designer|design|ux|ui|diretor de arte)\b"),
+    ("Comunicação e Conteúdo", r"\b(jornalista|redator\w*|comunicacao|conteudo|copywriter)\b"),
+    ("Produto e Projetos", r"\b(product manager|product owner|gerente de produto|projetos|project manager)\b"),
+    ("Atendimento ao Cliente", r"\b(atendimento ao cliente|suporte ao cliente|customer success|customer support|telemarketing)\b"),
+    ("Varejo e E-commerce", r"\b(varejo|e.commerce|operador de loja|operador de caixa|repositor)\b"),
+    ("Marketing", r"\b(marketing|publicidade|midia paga|seo|growth)\b"),
+    ("Comercial", r"\b(comercial|vendedor\w*|vendas|sales)\b"),
+    ("Logística e Operações", r"\b(logistic\w*|almoxarif\w*|estoque|operacoes|transportes)\b"),
+    ("Indústria", r"\b(operador de producao|industria|industrial|soldador|torneiro)\b"),
+    ("Engenharia", r"\b(engenheir\w*|engineering)\b"),
     ("Administrativo", r"\b(administrativ\w*|administracao|backoffice|back office)\b"),
 )
 
