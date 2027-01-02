@@ -19,6 +19,7 @@ python -m venv .venv
 pip install -r requirements.txt
 streamlit run app.py
 python -m unittest discover -s tests -v
+python tests/check_streamlit.py
 ```
 
 ## Configuração para produção
@@ -26,7 +27,7 @@ python -m unittest discover -s tests -v
 ### 1. Supabase (projeto novo e dedicado)
 
 1. Criar um projeto próprio, no plano gratuito se disponível.
-2. No SQL Editor, executar `supabase/migrations/001_portal.sql`. Verificar as quatro tabelas, as políticas de Row Level Security (RLS) e os privilégios.
+2. No SQL Editor, executar `supabase/migrations/001_portal.sql` e, em seguida, `supabase/migrations/002_colunas_catalogo.sql`. Verificar as quatro tabelas, as políticas de Row Level Security (RLS) e os privilégios.
 3. Habilitar autenticação por e-mail. Usar o modelo de e-mail Magic Link com código `{{ .Token }}` e configurar e-mail SMTP próprio para usuários externos. O provedor de e-mail padrão tem restrições; testar entrega, limites e recuperação de acesso. Definir Site URL do app.
 4. Criar política de privacidade e termos com identidade/contacto reais da responsável, finalidade de e-mail, tratamento e retenção de dados, destinatários, direitos e procedimento de suporte/remoção. O portal não coleta CPF, currículo ou cartão.
 5. Em Streamlit Community Cloud > App settings > Secrets, copiar e preencher a estrutura de `.streamlit/secrets.example.toml`. **Somente** URL e chave publicável para o app. Nunca colocar uma service role, senha, token da Kiwify ou credenciais no GitHub público. Isso habilita o login após preencher também PRIVACY_URL e SUPPORT_EMAIL.

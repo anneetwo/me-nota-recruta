@@ -4,7 +4,6 @@ import re
 import sys
 import json
 from urllib.request import Request, urlopen
-from urllib.parse import urlparse
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from portal import Supabase, ServiceError, normalize, https_url

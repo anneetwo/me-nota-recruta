@@ -3,7 +3,7 @@
 Dados ficam no processo do portal; nunca em feed para terceiros ou no GitHub.
 Termos: https://himalayas.app/terms (API Users, 113).
 """
-from datetime import datetime, timezone
+from datetime import datetime
 from hashlib import sha256
 from threading import Lock, Thread
 from urllib.parse import urlencode, urlparse
@@ -14,7 +14,7 @@ import json
 import re
 import time
 
-from portal import normalize, https_url, today, NIVEIS, job_levels, CATALOG_TARGET
+from portal import normalize, https_url, NIVEIS, job_levels, CATALOG_TARGET
 
 ENDPOINT = "https://himalayas.app/jobs/api/search"
 TARGET = CATALOG_TARGET

@@ -238,6 +238,11 @@ def render_catalog():
         filtered = [r for r in filtered if r.get("tambem_linkedin") == "sim"]
     filtered.sort(key=lambda r: (r.get("tambem_linkedin") == "sim", any(n in NIVEIS for n in row_levels(r)), r.get("verificada_em") or "", r["cargo"]), reverse=True)
     st.write(f"**{len(filtered)} oportunidades encontradas**")
+    # Uma nova busca ou filtro sempre volta à primeira página de resultados.
+    filters = (search, setor, contrato, nivel, modalidade, cidade, pcd, linkedin_only)
+    if st.session_state.get("last_filters", filters) != filters:
+        st.session_state.page = 1
+    st.session_state.last_filters = filters
     if not filtered:
         st.info("Não encontramos vagas com esses filtros. Experimente buscar outra área.")
     else:
