@@ -6,7 +6,7 @@ Portal de oportunidades gratuitas, sem assinatura, cobrança ou login obrigatór
 
 ## Situação desta versão
 
-- 27 oportunidades reais iniciais (14 de terceiro setor) encontradas em páginas de carreira em 27/12/2026. São links públicos, sem bloqueio e sem copiar descrições. O portal esconde automaticamente as vagas quando vence o prazo informado ou após sete dias sem reconferência.
+- 60 oportunidades editoriais reconferidas nas páginas das empresas em 01/01/2027 (validade até 08/01/2027). São links públicos, sem bloqueio e sem copiar descrições. O portal esconde automaticamente as vagas quando vence o prazo informado ou após sete dias sem reconferência.
 - Filtros independentes, busca sem distinção de acentos, paginação, inclusão e exclusividade PcD diferenciadas.
 - Todas as vagas exibidas são gratuitas; a oferta premium de R$ 5 foi retirada. Login opcional por código enviado ao e-mail, ainda em preparação. Cada vaga oferece um modelo de currículo editável por cargo e senioridade.
 - Supabase, autenticação, RLS e sincronização disponíveis no código; ainda precisam ser configurados e validados de ponta a ponta. O código legado do checkout de vagas não é usado pelo portal.
@@ -19,6 +19,7 @@ python -m venv .venv
 pip install -r requirements.txt
 streamlit run app.py
 python -m unittest discover -s tests -v
+python tests/check_streamlit.py
 ```
 
 ## Configuração para produção
@@ -26,7 +27,7 @@ python -m unittest discover -s tests -v
 ### 1. Supabase (projeto novo e dedicado)
 
 1. Criar um projeto próprio, no plano gratuito se disponível.
-2. No SQL Editor, executar `supabase/migrations/001_portal.sql`. Verificar as quatro tabelas, as políticas de Row Level Security (RLS) e os privilégios.
+2. No SQL Editor, executar `supabase/migrations/001_portal.sql` e, em seguida, `supabase/migrations/002_colunas_catalogo.sql`. Verificar as quatro tabelas, as políticas de Row Level Security (RLS) e os privilégios.
 3. Habilitar autenticação por e-mail. Usar o modelo de e-mail Magic Link com código `{{ .Token }}` e configurar e-mail SMTP próprio para usuários externos. O provedor de e-mail padrão tem restrições; testar entrega, limites e recuperação de acesso. Definir Site URL do app.
 4. Criar política de privacidade e termos com identidade/contacto reais da responsável, finalidade de e-mail, tratamento e retenção de dados, destinatários, direitos e procedimento de suporte/remoção. O portal não coleta CPF, currículo ou cartão.
 5. Em Streamlit Community Cloud > App settings > Secrets, copiar e preencher a estrutura de `.streamlit/secrets.example.toml`. **Somente** URL e chave publicável para o app. Nunca colocar uma service role, senha, token da Kiwify ou credenciais no GitHub público. Isso habilita o login após preencher também PRIVACY_URL e SUPPORT_EMAIL.
@@ -79,7 +80,7 @@ Os modelos editáveis em Word são gratuitos, com recomendações por cargo, set
 
 ## Limites conhecidos
 
-O login, as RLS e as automações não estão confirmados em ambiente real até as contas serem conectadas e configuradas. O checkout de vagas foi removido; os currículos são gratuitos. As 27 vagas públicas são uma seleção inicial, concentrada em São Paulo; não são garantia de que a vaga continuará aberta. Sessão de login fica no navegador enquanto a sessão Streamlit estiver ativa; uma reconexão pode exigir novo código.
+O login, as RLS e as automações não estão confirmados em ambiente real até as contas serem conectadas e configuradas. O checkout de vagas foi removido; os currículos são gratuitos. As 60 vagas editoriais são uma seleção inicial, concentrada em São Paulo; não são garantia de que a vaga continuará aberta. Sessão de login fica no navegador enquanto a sessão Streamlit estiver ativa; uma reconexão pode exigir novo código.
 
 
 #### Senioridade e vagas também divulgadas no LinkedIn
@@ -105,7 +106,7 @@ A segunda fonte, Jobicy (https://jobicy.com/jobs-rss-feed), permite divulgar an�
 - A meta vigente é de 10.000 vagas únicas (substitui as metas antigas mencionadas acima); a disponibilidade depende das fontes.
 - O painel mostra todos os setores, inclusive quando não há anúncios, e a quantidade vigente no banco. Bancos é um filtro transversal, não uma segunda contagem.
 - A leitura pública utiliza a chave **publishable** (permissões limitadas pelas políticas RLS); nunca incluir chaves secretas ou service role nos arquivos. Quando o banco responde, ele é autoritativo para a seleção editorial; CSVs são contingência somente quando a leitura falha. Novos anúncios editoriais devem entrar no banco.
-- Jooble: a consulta brasileira utiliza a credencial privada `JOOBLE_API_KEY` e `JOOBLE_ENABLED = true` em Streamlit Secrets. São até 40 consultas de 50 registros por ciclo (limite teórico de 2.000 resultados antes de filtros/deduplicação), abrangendo 25 áreas; não é garantia de volume. Não inserir a credencial no GitHub. Cache de 24h por processo.
+- Jooble: basta preencher `JOOBLE_API_KEY` em Streamlit Secrets (`JOOBLE_ENABLED = false` desliga). São até 90 consultas de 50 registros por dia, dentro das 100 diárias da modalidade gratuita (limite teórico de 4.500 resultados antes de filtros/deduplicação), em 25 áreas; não é garantia de volume. A busca roda em segundo plano, com cache de 24h por processo; reiniciar o app consome a cota de novo. Não inserir a credencial no GitHub. Substitui os valores citados na seção do Jooble acima.
 - A terceira API remota, [Remotive](https://remotive.com/remote-jobs/api), é gratuita, não exige chave e tem atraso de 24 horas. Mantém atribuição e link original, sem coletar e-mail para mostrar vagas, exportar anúncios ou gravar descrições; atualiza em memória a cada 12h. A elegibilidade geográfica é conservadora, mas os requisitos finais devem ser conferidos na fonte.
 - O botão de busca no LinkedIn abre a pesquisa oficial com os filtros escolhidos. Não constitui integração ou importação de anúncios do LinkedIn.
 - `.github/workflows/quality.yml` executa testes e uma auditoria independente, somente leitura, programada para 07h23 em Brasília (10h23 UTC). A auditoria distingue vagas persistidas do catálogo em memória, verifica IDs, links, expiração e resposta HTTP. HTTP 200 não prova funcionalidade da interface; os testes públicos de navegação permanecem necessários.

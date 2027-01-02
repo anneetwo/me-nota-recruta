@@ -3,7 +3,7 @@
 Dados ficam no processo do portal; nunca em feed para terceiros ou no GitHub.
 Termos: https://himalayas.app/terms (API Users, 113).
 """
-from datetime import datetime, timezone
+from datetime import datetime
 from hashlib import sha256
 from threading import Lock, Thread
 from urllib.parse import urlencode, urlparse
@@ -14,7 +14,7 @@ import json
 import re
 import time
 
-from portal import normalize, https_url, today, NIVEIS, job_levels, CATALOG_TARGET
+from portal import normalize, https_url, NIVEIS, job_levels, CATALOG_TARGET
 
 ENDPOINT = "https://himalayas.app/jobs/api/search"
 TARGET = CATALOG_TARGET
@@ -202,7 +202,8 @@ def fetch_catalog(api_key="", target=TARGET, fetch=request_page, progress=None,
 
 class CatalogLoader:
     """Uma atualização compartilhada por processo; publicação incremental e cache."""
-    def __init__(self, api_key="", fetcher=fetch_catalog, clock=time.time):
+    def __init__(self, api_key="", fetcher=fetch_catalog, clock=time.time, ttl=TTL, max_age=24*3600):
+        self.ttl, self.max_age = ttl, max_age
         self.api_key, self.fetcher, self.clock = api_key, fetcher, clock
         self.lock = Lock()
         self.rows, self.state, self.started = [], "inicial", None
@@ -229,15 +230,15 @@ class CatalogLoader:
     def snapshot(self):
         with self.lock:
             timestamp = self.clock()
-            if self.state != "atualizando" and (self.started is None or timestamp-self.started>=TTL):
+            if self.state != "atualizando" and (self.started is None or timestamp-self.started>=self.ttl):
                 self.started = timestamp
-                # Preserve os anúncios do último ciclo durante a atualização, até 24h.
+                # Preserve os anúncios do último ciclo durante a atualização, até max_age.
                 self.previous = self.rows.copy() if self.started is not None else []
                 self.rows, self.state = [], "atualizando"
                 Thread(target=self._refresh,daemon=True).start()
             current = merge_catalog(self.rows, self.previous)
             return [r for r in current if r["expira_epoch"] > timestamp and
-                    r.get("consultada_epoch", 0) >= timestamp-24*3600], self.state
+                    r.get("consultada_epoch", 0) >= timestamp-self.max_age], self.state
 
 def merge_catalog(base, imported, target=TARGET):
     """Preserva os anúncios editoriais; deduplica as importações e limita a meta."""
@@ -260,6 +261,11 @@ def merge_catalog(base, imported, target=TARGET):
         link = row.get("url")
         if row["id"] in ids or k in keys or (link and link in urls):
             continue
+        if row.get("fonte") == "Jooble":
+            # Mesmo cargo e empresa em outra cidade é outra vaga; sem empresa, só ID e link identificam.
+            k = ("jooble", row["id"]) if row["empresa"] == "Não informado" else k + (normalize(row["cidade"]).strip(),)
+            if k in keys:
+                continue
         out.append(row)
         ids.add(row["id"])
         if link:

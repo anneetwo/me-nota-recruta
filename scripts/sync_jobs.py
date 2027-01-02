@@ -1,10 +1,10 @@
 """Atualiza somente fontes Greenhouse autorizadas no banco; nunca faz scraping."""
+import base64
 import os
 import re
 import sys
 import json
 from urllib.request import Request, urlopen
-from urllib.parse import urlparse
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from portal import Supabase, ServiceError, normalize, https_url
@@ -44,8 +44,29 @@ def parse_jobs(jobs):
         out.append(dict(external_id=external,cargo=title,cidade=city,modalidade=mod,contrato=contract,pcd=pcd,url=link))
     return out
 
+def key_problem(url, key):
+    """Explica uma chave inadequada pelo tipo, sem revelar o valor."""
+    if key.startswith("sb_publishable_"):
+        return "a chave é a pública (publishable); use a secreta"
+    if key.startswith("sb_secret_"):
+        return ""
+    if not key.startswith("eyJ"):
+        return "o valor não tem formato de chave do Supabase"
+    try:
+        part = key.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+        role, ref = claims.get("role"), claims.get("ref")
+    except (IndexError, ValueError, AttributeError):
+        return "a chave está incompleta"
+    if role != "service_role":
+        return "a chave é a pública (anon); use a service_role"
+    if ref and f"//{ref}." not in url:
+        return "a chave é de outro projeto, diferente do SUPABASE_URL"
+    return ""
+
 def main():
-    url, key = os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+    url = (os.getenv("SUPABASE_URL") or "").strip()
+    key = (os.getenv("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
     if not url or not key:
         print("::error::Configure SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY em Actions secrets. Nenhuma vaga foi alterada."); return 1
     try:
@@ -55,6 +76,9 @@ def main():
             raise ValueError("Resposta inválida")
     except (ServiceError, ValueError) as exc:
         print(f"::error::Não foi possível consultar as fontes autorizadas (HTTP {getattr(exc, 'status', 0)}). Nenhuma vaga foi alterada.")
+        if getattr(exc, "status", 0) in (401, 403):
+            reason = key_problem(url, key) or "o formato está certo, mas o Supabase recusou: chave revogada, de outro projeto ou sem permissão"
+            print(f"::error::SUPABASE_SERVICE_ROLE_KEY: {reason}.")
         return 1
     if not sources:
         print("::warning::Nenhuma fonte Greenhouse autorizada e habilitada. Nenhuma atualização foi feita."); return 1

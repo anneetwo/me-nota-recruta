@@ -24,14 +24,14 @@ class JoobleTest(unittest.TestCase):
         self.assertEqual(len(calls), 3)
         self.assertEqual(status, "parcial")
 
-    def test_goal_2000_with_sufficient_unique_results(self):
+    def test_daily_goal_with_sufficient_unique_results(self):
         calls = []
         def mock(*_):
             calls.append(1)
             return [job(len(calls)*100+i, company=f"Empresa {len(calls)*100+i}") for i in range(50)]
         rows, status = fetch_catalog("mock", fetch=mock)
-        self.assertEqual(len(rows), 2000)
-        self.assertEqual(len(calls), 40)
+        self.assertEqual(len(rows), 4500)
+        self.assertEqual(len(calls), 90)
         self.assertEqual(status, "ok")
 
     def test_diverse_sectors(self):
@@ -53,3 +53,27 @@ class JoobleTest(unittest.TestCase):
         rows, status = fetch_catalog("mock", fetch=mock)
         self.assertEqual(len(rows),1)
         self.assertEqual(status,"indisponível")
+
+class JoobleBackgroundTest(unittest.TestCase):
+    def test_daily_quota_loader_and_cities(self):
+        from himalayas import CatalogLoader, merge_catalog
+        from jooble import fetch_background, CYCLE_SECONDS, KEEP_SECONDS
+        calls = []
+        def fetch(key, keywords, page):
+            calls.append(page)
+            n = len(calls) * 100
+            return [dict(id=str(n+i), title="Vendedor", company="Loja", location=f"Cidade {n+i}",
+                         link=f"https://br.jooble.org/desc/{n+i}") for i in range(50)]
+        rows, state = fetch_background("x", fetch=fetch, pause=lambda s: None, now=lambda: 1000)
+        self.assertLessEqual(len(calls), 90)
+        self.assertEqual((len(rows), state), (4500, "pronto"))
+        self.assertEqual(len(merge_catalog([], rows)), 4500)
+        self.assertEqual(len(merge_catalog([], rows + [dict(rows[0], id="jooble-x", url="https://br.jooble.org/desc/x")])), 4500)
+        self.assertEqual(len(merge_catalog([dict(rows[0], id="e", url="https://e.com", fonte="Editorial")], rows)), 1)
+        clock = [1000]
+        loader = CatalogLoader("x", fetcher=lambda key, progress: (rows, "pronto"), clock=lambda: clock[0],
+                               ttl=CYCLE_SECONDS, max_age=KEEP_SECONDS)
+        loader.rows, loader.state, loader.started = rows, "pronto", 1000
+        clock[0] = 1000 + 23*3600
+        self.assertEqual(len(loader.snapshot()[0]), 4500)
+        self.assertEqual(loader.started, 1000)

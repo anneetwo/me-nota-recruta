@@ -2,8 +2,9 @@
 import json
 import sys
 from collections import Counter
+from http.cookiejar import CookieJar
 from pathlib import Path
-from urllib.request import Request, urlopen
+from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from portal import Supabase, ServiceError, visible, SETORES, CATALOG_TARGET, is_bank
@@ -31,6 +32,12 @@ def report(sb):
             "problemas": problems, "ok": not any(problems.values()),
             "limite": "Somente banco; sem catálogo temporário das APIs nem confirmação de candidatura. HTTP não comprova interface ativa."}
 
+def portal_status(url=PORTAL):
+    """O Streamlit Cloud redireciona até receber um cookie de sessão; sem guardá-lo, o acesso entra em loop."""
+    opener = build_opener(HTTPCookieProcessor(CookieJar()))
+    with opener.open(Request(url, headers={"User-Agent":"MeNotaRecruta-Health/1.0"}), timeout=30) as response:
+        return response.status
+
 def main():
     try:
         result = report(Supabase(PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_KEY))
@@ -38,10 +45,10 @@ def main():
         print(f"::error::Banco não verificado ({type(exc).__name__}, HTTP {getattr(exc,'status',0)}).")
         return 1
     try:
-        with urlopen(Request(PORTAL, headers={"User-Agent":"MeNotaRecruta-Health/1.0"}), timeout=30) as response:
-            result["portal_http"] = response.status
-    except Exception:
+        result["portal_http"] = portal_status()
+    except Exception as exc:
         result["portal_http"] = "indisponível"
+        print(f"::error::Portal não respondeu ({type(exc).__name__}, HTTP {getattr(exc,'code',0)}).")
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return int(not result["ok"] or result["portal_http"] != 200)
 
