@@ -40,8 +40,10 @@ QUERIES = (
     ("Administrativo", "assistente administrativo, auxiliar administrativo, analista administrativo"),
 )
 PAGE_SIZE = 50
-MAX_REQUESTS = 40
+MAX_REQUESTS = 90  # a modalidade gratuita permite 100 consultas por dia
 TARGET = PAGE_SIZE * MAX_REQUESTS
+CYCLE_SECONDS = 24 * 3600
+KEEP_SECONDS = 48 * 3600
 NONPROFIT = re.compile(r"\b(ong|terceiro setor|organizacao da sociedade civil|sem fins lucrativos|entidade filantropica)\b")
 KNOWN_NONPROFIT = re.compile(r"\b(ciee|aacd|instituto inhotim|instituto promover|iphac|instituto eurofarma)\b")
 TITLE_RULES = (
@@ -134,7 +136,8 @@ def request_page(api_key, keywords, page):
 def fingerprint(row):
     return tuple(normalize(row.get(field, "")).strip() for field in ("cargo","empresa","cidade"))
 
-def fetch_catalog(api_key, target=TARGET, request_limit=MAX_REQUESTS, fetch=request_page, existing=()):
+def fetch_catalog(api_key, target=TARGET, request_limit=MAX_REQUESTS, fetch=request_page, existing=(),
+                  max_seconds=35, pause=None, progress=None):
     """Retorna anúncios distintos e status; sem nova consulta em caso de erro.
 
     Distribui as chamadas em rodízio e nunca ultrapassa o limite deste ciclo.
@@ -142,7 +145,7 @@ def fetch_catalog(api_key, target=TARGET, request_limit=MAX_REQUESTS, fetch=requ
     """
     if not api_key or target <= 0:
         return [], "ok"
-    deadline = time.monotonic()+35
+    deadline = time.monotonic()+max_seconds
     consulted = today()
     seen_ids = set()
     seen_rows = {fingerprint(r) for r in existing if r.get("empresa") != "Não informado"}
@@ -156,6 +159,8 @@ def fetch_catalog(api_key, target=TARGET, request_limit=MAX_REQUESTS, fetch=requ
         for sector, keywords in active:
             if len(out)>=target or calls>=request_limit or time.monotonic()>=deadline:
                 break
+            if calls and pause:
+                pause(1.1)
             calls += 1
             try:
                 batch = fetch(api_key, keywords, page)
@@ -176,6 +181,8 @@ def fetch_catalog(api_key, target=TARGET, request_limit=MAX_REQUESTS, fetch=requ
                 out.append(row)
                 if len(out)>=target:
                     break
+            if progress:
+                progress(out)
             if batch:
                 next_round.append((sector, keywords))
         if time.monotonic()>=deadline:
@@ -183,3 +190,12 @@ def fetch_catalog(api_key, target=TARGET, request_limit=MAX_REQUESTS, fetch=requ
         page += 1
         active = next_round
     return out, "ok" if len(out)>=target else "parcial"
+
+def fetch_background(api_key, progress=None, fetch=request_page, pause=time.sleep, now=time.time):
+    """Ciclo diário em segundo plano para o CatalogLoader, sem travar a página."""
+    timestamp = now()
+    def stamp(rows):
+        return [dict(r, expira_epoch=timestamp+KEEP_SECONDS, consultada_epoch=timestamp) for r in rows]
+    rows, status = fetch_catalog(api_key, fetch=fetch, pause=pause, max_seconds=1800,
+                                 progress=(lambda found: progress(stamp(found))) if progress else None)
+    return stamp(rows), "pronto" if status == "ok" else status

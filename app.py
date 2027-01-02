@@ -5,7 +5,7 @@ from hero import render_hero
 from resume_models import AREAS, LEVELS, LEVEL_ADVICE, MIME, recommend, for_job, build_docx
 from collections import Counter
 from public_config import PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_KEY
-from jooble import fetch_catalog
+from jooble import fetch_background as fetch_jooble_catalog, CYCLE_SECONDS, KEEP_SECONDS
 from jobicy import fetch_catalog as fetch_jobicy_catalog
 from remotive import fetch_catalog as fetch_remotive_catalog
 from himalayas import CatalogLoader, merge_catalog
@@ -103,9 +103,9 @@ def login():
 def load_db_catalog(endpoint, publishable_key):
     return Supabase(endpoint, publishable_key).catalog()
 
-@st.cache_data(ttl=86400, max_entries=1, show_spinner="Consultando oportunidades no Jooble...")
-def load_jooble_catalog(jooble_key, day_catalog):
-    return fetch_catalog(jooble_key, target=max(0, CATALOG_TARGET-len(day_catalog)), existing=day_catalog)
+@st.cache_resource(max_entries=1)
+def get_jooble_loader(jooble_key, catalog_version):
+    return CatalogLoader(jooble_key, fetcher=fetch_jooble_catalog, ttl=CYCLE_SECONDS, max_age=KEEP_SECONDS)
 
 @st.cache_resource(max_entries=1)
 def get_himalayas_loader(api_key, catalog_version):
@@ -130,11 +130,8 @@ def cached_docx(model):
 render_hero()
 session = auth_session()
 editorial = linkedin_catalog() + public_catalog() + bank_catalog()
-imported = []
 jooble_key = setting("JOOBLE_API_KEY")
-jooble_status = None
-if jooble_key and setting("JOOBLE_ENABLED", False) is True:
-    imported, jooble_status = load_jooble_catalog(jooble_key, editorial)
+jooble = get_jooble_loader(jooble_key, "catalog-10000-v1") if jooble_key and setting("JOOBLE_ENABLED", True) is True else None
 db_rows = []
 db_connected = False
 if sb:
@@ -148,7 +145,7 @@ base_rows = db_rows if db_connected else editorial
 himalayas = get_himalayas_loader(setting("HIMALAYAS_API_KEY"), "catalog-10000-v4") if setting("HIMALAYAS_ENABLED", True) is True else None
 jobicy = get_jobicy_loader("catalog-10000-v4") if setting("JOBICY_ENABLED", True) is True else None
 remotive = get_remotive_loader("catalog-10000-v5") if setting("REMOTIVE_ENABLED", True) is True else None
-sources = [loader for loader in (himalayas, jobicy, remotive) if loader is not None]
+sources = [loader for loader in (himalayas, jobicy, remotive, jooble) if loader is not None]
 initial_updating = any(state == "atualizando" for _, state in [loader.snapshot() for loader in sources])
 nav, action = st.columns([2, 1])
 with nav:
@@ -168,8 +165,8 @@ with action:
         login()
 @st.fragment(run_every=5 if initial_updating else None)
 def render_catalog():
-    snapshots = [loader.snapshot() for loader in (jobicy,himalayas,remotive) if loader is not None]
-    incoming = imported + [row for items, _ in snapshots for row in items]
+    snapshots = [loader.snapshot() for loader in (jobicy,himalayas,remotive,jooble) if loader is not None]
+    incoming = [row for items, _ in snapshots for row in items]
     states = [state for _, state in snapshots]
     updating = "atualizando" in states
     rows = merge_catalog(base_rows, incoming, target=CATALOG_TARGET)
@@ -193,17 +190,13 @@ def render_catalog():
             links.append("[Jobicy](https://jobicy.com)")
         if remotive:
             links.append("[Remotive](https://remotive.com) — anúncios com atraso de 24h")
-        st.markdown("Fontes das vagas remotas: " + " • ".join(links) + ".")
+        if jooble:
+            links.append("[Jooble](https://br.jooble.org) — vagas no Brasil")
+        st.markdown("Fontes das vagas: " + " • ".join(links) + ".")
     with st.expander("Vagas disponíveis por setor"):
         st.dataframe([{"Setor": area, "Vagas": sector_counts[area]} for area in SETORES if area != "Bancos"],
                      hide_index=True, width="stretch")
         st.caption(f"Bancos: {sum(is_bank(row) for row in rows)} vagas já incluídas nos setores acima.")
-    if jooble_status is None:
-        st.caption("Fonte Jooble ainda não disponível.")
-    elif jooble_status == "parcial":
-        st.caption("Jooble retornou parte da meta neste ciclo, sem completar com vagas fictícias.")
-    elif jooble_status == "indisponível":
-        st.caption("Fonte Jooble temporariamente indisponível. A seleção pública continua acessível.")
     search = st.text_input("Buscar vaga", placeholder="Cargo, empresa, cidade ou setor")
     a, b = st.columns(2)
     with a:
