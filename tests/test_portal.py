@@ -8,7 +8,7 @@ class PortalTest(unittest.TestCase):
     def setUp(self):
         self.rows = public_catalog(date(2026,12,27))
     def test_initial_catalog(self):
-        self.assertEqual(len(self.rows),27)
+        self.assertEqual(len(self.rows),26)
         self.assertTrue(all(not job['premium'] for job in self.rows))
         self.assertTrue({'Tecnologia','Financeiro','Administrativo','Educação','Terceiro setor'}.issubset({r['setor'] for r in self.rows}))
     def test_filters(self):
@@ -22,7 +22,7 @@ class PortalTest(unittest.TestCase):
         self.assertTrue(all(not r["premium"] for r in rows))
         self.assertEqual(len(filter_jobs(rows, search="dados")), 1)
     def test_freshness_and_deadline(self):
-        self.assertEqual(public_catalog(date(2027,1,4)),[])
+        self.assertEqual(public_catalog(date(2027,1,9)),[])
         self.assertFalse(visible(dict(verificada_em="2026-12-27",prazo="2026-12-26"),date(2026,12,27)))
     def test_seniority(self):
         self.assertEqual(job_levels("Analista Jr."), ["Júnior"])
@@ -38,25 +38,25 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(len(filter_jobs(self.rows, nivel="Sênior", setor="Terceiro setor")), 1)
     def test_banks(self):
         banks = bank_catalog(date(2026,12,27))
-        self.assertEqual(len(banks),34)
-        self.assertEqual(len({r["id"] for r in banks}),34)
-        self.assertEqual(len({r["empresa"] for r in banks}),7)
+        self.assertEqual(len(banks),26)
+        self.assertEqual(len({r["id"] for r in banks}),26)
+        self.assertEqual(len({r["empresa"] for r in banks}),6)
         self.assertTrue(all(is_bank(r) and not r["premium"] for r in banks))
-        self.assertEqual(len(filter_jobs(self.rows+banks,setor="Bancos",nivel=FOCO_NIVEIS)),34)
-        self.assertEqual(len(filter_jobs(banks,setor="Bancos",nivel="Júnior")),5)
+        self.assertEqual(len(filter_jobs(self.rows+banks,setor="Bancos",nivel=FOCO_NIVEIS)),26)
+        self.assertEqual(len(filter_jobs(banks,setor="Bancos",nivel="Júnior")),4)
         self.assertTrue(filter_jobs(banks,setor="Tecnologia"))
         self.assertFalse(is_bank({"empresa":"Banco de Talentos"}))
-        self.assertEqual(bank_catalog(date(2027,1,4)),[])
+        self.assertEqual(bank_catalog(date(2027,1,9)),[])
     def test_linkedin_editorial(self):
         new = linkedin_catalog(date(2026,12,27))
-        self.assertEqual(len(new),9)
+        self.assertEqual(len(new),8)
         rows = new + self.rows + bank_catalog(date(2026,12,27))
         selected = [r for r in rows if r.get("tambem_linkedin") == "sim"]
-        self.assertEqual(len(selected),16)
-        self.assertEqual(len({r["id"] for r in selected}),16)
-        self.assertEqual(len(filter_jobs(selected,nivel=FOCO_NIVEIS)),16)
+        self.assertEqual(len(selected),14)
+        self.assertEqual(len({r["id"] for r in selected}),14)
+        self.assertEqual(len(filter_jobs(selected,nivel=FOCO_NIVEIS)),14)
         self.assertTrue(all(not r["premium"] and "linkedin.com" not in r["url"] and r["fonte"].startswith("Carreiras ") for r in selected))
-        self.assertEqual(linkedin_catalog(date(2027,1,4)),[])
+        self.assertEqual(linkedin_catalog(date(2027,1,9)),[])
     def test_linkedin_link(self):
         p = urlparse(linkedin_search_url("Pleno", "Analista", "Financeiro", "São Paulo"))
         self.assertEqual(p.hostname, "www.linkedin.com")

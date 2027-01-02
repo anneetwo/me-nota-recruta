@@ -6,7 +6,7 @@ Portal de oportunidades gratuitas, sem assinatura, cobrança ou login obrigatór
 
 ## Situação desta versão
 
-- 27 oportunidades reais iniciais (14 de terceiro setor) encontradas em páginas de carreira em 27/12/2026. São links públicos, sem bloqueio e sem copiar descrições. O portal esconde automaticamente as vagas quando vence o prazo informado ou após sete dias sem reconferência.
+- 60 oportunidades editoriais reconferidas nas páginas das empresas em 01/01/2027 (validade até 08/01/2027). São links públicos, sem bloqueio e sem copiar descrições. O portal esconde automaticamente as vagas quando vence o prazo informado ou após sete dias sem reconferência.
 - Filtros independentes, busca sem distinção de acentos, paginação, inclusão e exclusividade PcD diferenciadas.
 - Todas as vagas exibidas são gratuitas; a oferta premium de R$ 5 foi retirada. Login opcional por código enviado ao e-mail, ainda em preparação. Cada vaga oferece um modelo de currículo editável por cargo e senioridade.
 - Supabase, autenticação, RLS e sincronização disponíveis no código; ainda precisam ser configurados e validados de ponta a ponta. O código legado do checkout de vagas não é usado pelo portal.
@@ -80,7 +80,7 @@ Os modelos editáveis em Word são gratuitos, com recomendações por cargo, set
 
 ## Limites conhecidos
 
-O login, as RLS e as automações não estão confirmados em ambiente real até as contas serem conectadas e configuradas. O checkout de vagas foi removido; os currículos são gratuitos. As 27 vagas públicas são uma seleção inicial, concentrada em São Paulo; não são garantia de que a vaga continuará aberta. Sessão de login fica no navegador enquanto a sessão Streamlit estiver ativa; uma reconexão pode exigir novo código.
+O login, as RLS e as automações não estão confirmados em ambiente real até as contas serem conectadas e configuradas. O checkout de vagas foi removido; os currículos são gratuitos. As 60 vagas editoriais são uma seleção inicial, concentrada em São Paulo; não são garantia de que a vaga continuará aberta. Sessão de login fica no navegador enquanto a sessão Streamlit estiver ativa; uma reconexão pode exigir novo código.
 
 
 #### Senioridade e vagas também divulgadas no LinkedIn

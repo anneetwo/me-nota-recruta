@@ -31,7 +31,7 @@ def run():
         assert not any("LinkedIn ·" in x.label for x in at.get("link_button"))
         at.checkbox[0].set_value(True).run()
         assert not at.exception
-        assert any("16 oportunidades encontradas" in x.value for x in at.markdown)
+        assert any("14 oportunidades encontradas" in x.value for x in at.markdown)
         assert sum("Também divulgada no LinkedIn" == c.value for c in at.caption) == 12
         at.checkbox[0].set_value(False).run()
         assert at.selectbox[2].label == "Nível da vaga"
@@ -60,7 +60,7 @@ def run():
         at.text_input[0].set_value("").run()
         at.selectbox[0].set_value("Bancos").run()
         assert not at.exception
-        assert any("34 oportunidades encontradas" in x.value for x in at.markdown)
+        assert any("26 oportunidades encontradas" in x.value for x in at.markdown)
         assert any("Bancos •" in c.value for c in at.caption)
         at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30)
         at.secrets["HIMALAYAS_ENABLED"] = False

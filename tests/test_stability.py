@@ -1,9 +1,11 @@
+import base64
+import json
 import os
 import unittest
 from unittest.mock import patch
 from portal import Supabase, ServiceError, combine_editorial_and_db, https_url
 from himalayas import CatalogLoader, classify
-from scripts.sync_jobs import main
+from scripts.sync_jobs import key_problem, main
 
 class StabilityTests(unittest.TestCase):
     def test_duplicate_editorial_uses_db_metadata(self):
@@ -48,3 +50,14 @@ class StabilityTests(unittest.TestCase):
             sb.return_value.call.return_value = []
             self.assertEqual(main(), 1)
             self.assertEqual(sb.return_value.call.call_count, 1)
+
+    def test_key_problem_explains_without_revealing(self):
+        def jwt(**claims):
+            return "eyJh." + base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=") + ".assinatura"
+        url = "https://projeto.supabase.co"
+        self.assertEqual(key_problem(url, "sb_secret_teste"), "")
+        self.assertEqual(key_problem(url, jwt(role="service_role", ref="projeto")), "")
+        for key, text in [("sb_publishable_teste", "publishable"), ("abc", "formato"), ("eyJabc", "incompleta"),
+                          (jwt(role="anon", ref="projeto"), "anon"), (jwt(role="service_role", ref="outro"), "outro projeto")]:
+            self.assertIn(text, key_problem(url, key))
+            self.assertNotIn(key, key_problem(url, key))
