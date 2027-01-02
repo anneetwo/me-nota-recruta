@@ -1,6 +1,11 @@
 name: Atualização de vagas autorizadas
 on:
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Só conferir as vagas editoriais, sem alterar o banco
+        type: boolean
+        default: false
   schedule:
     - cron: '23 10 * * *'
 permissions:
@@ -10,6 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   sync:
+    if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -19,5 +25,18 @@ jobs:
           python-version: '3.12'
       - run: python scripts/sync_jobs.py
         env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+  recheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/recheck_jobs.py
+        env:
+          DRY_RUN: ${{ inputs.dry_run || false }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
