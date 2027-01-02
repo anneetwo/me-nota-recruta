@@ -79,13 +79,17 @@ def check(external_id, url, fetch=get, day=None):
         if host == "job-boards.greenhouse.io" and len(parts) == 3 and parts[1] == "jobs":
             return check_by_id(f"https://boards-api.greenhouse.io/v1/boards/{parts[0]}/jobs/{parts[2]}", parts[2], fetch)
         if host == "jobs.lever.co" and len(parts) == 2:
-            return check_by_id(f"https://api.lever.co/v0/postings/{parts[0]}/{parts[1]}", parts[1], fetch)
+            # A API do Lever omite vagas que a página pública mantém abertas; vale a página.
+            status, body = fetch(f"https://jobs.lever.co/{parts[0]}/{parts[1]}")
+            if status in (404, 410):
+                return CLOSED, None
+            return (OPEN if f"{parts[1]}/apply" in body else UNKNOWN), None
         if host == "jobs.ashbyhq.com" and len(parts) == 2:
             _, body = fetch(f"https://api.ashbyhq.com/posting-api/job-board/{parts[0]}")
             ids = {job["id"] for job in json.loads(body)["jobs"]}
             return (UNKNOWN if not ids else OPEN if parts[1] in ids else CLOSED), None
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        pass
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        print(f"Falha ao ler {host} ({type(exc).__name__}, HTTP {getattr(exc, 'code', 0)}).")
     return UNKNOWN, None
 
 def main(fetch=get, pause=time.sleep):
@@ -108,7 +112,12 @@ def main(fetch=get, pause=time.sleep):
         return 1
     results = []
     for row in rows:
-        state, deadline = check(row["external_id"], links.get(row["id"], ""), fetch, day)
+        link = links.get(row["id"], "")
+        state, deadline = check(row["external_id"], link, fetch, day)
+        if state != OPEN:
+            # Uma falha passageira não decide o destino da vaga.
+            pause(5)
+            state, deadline = check(row["external_id"], link, fetch, day)
         results.append((row, state, deadline))
         if state != OPEN:
             # Textos de fontes externas não podem criar comandos no log do GitHub.

@@ -29,7 +29,7 @@ class RecheckTest(unittest.TestCase):
 
     def test_boards(self):
         for url in ("https://job-boards.greenhouse.io/c6bank/jobs/7", "https://jobs.lever.co/bv/7"):
-            self.assertEqual(self.state(url, (200, '{"id": "7"}'))[0], rj.OPEN)
+            self.assertEqual(self.state(url, (200, '{"id": "7"}' if "greenhouse" in url else '<a href="/bv/7/apply">'))[0], rj.OPEN)
             self.assertEqual(self.state(url, (404, ""))[0], rj.CLOSED)
             self.assertEqual(self.state(url, (200, "bloqueado"))[0], rj.UNKNOWN)
         url = "https://jobs.ashbyhq.com/nubank/a"
@@ -42,7 +42,7 @@ class RecheckTest(unittest.TestCase):
         rows = [dict(id=str(i), external_id=f"gupy-{i}", empresa="E", cargo="C", prazo=None) for i in range(len(states))]
         env = {"SUPABASE_URL": "https://p.supabase.co", "SUPABASE_SERVICE_ROLE_KEY": "sb_secret_x", "DRY_RUN": dry}
         with patch.dict(os.environ, env), patch.object(rj, "Supabase") as client, patch.object(rj, "today", return_value=DAY), \
-                patch.object(rj, "check", side_effect=[(s, None) for s in states]):
+                patch.object(rj, "check", side_effect=[(s, None) for s in states for _ in range(1 if s == rj.OPEN else 2)]):
             sb = client.return_value
             sb.call.return_value, sb.links.return_value = rows, {}
             code = rj.main(pause=lambda _: None)
